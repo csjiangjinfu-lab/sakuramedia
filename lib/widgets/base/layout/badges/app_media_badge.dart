@@ -12,7 +12,6 @@ class AppMediaBadge extends StatelessWidget {
   const AppMediaBadge({
     super.key,
     required this.label,
-    this.labelKey,
     this.leading,
     this.width,
     this.height,
@@ -42,7 +41,6 @@ class AppMediaBadge extends StatelessWidget {
   }
 
   final String label;
-  final Key? labelKey;
   final Widget? leading;
   final double? width;
   final double? height;
@@ -58,20 +56,14 @@ class AppMediaBadge extends StatelessWidget {
     final compact = size == AppMediaBadgeSize.compact;
     final iconSize = compact ? tokens.iconSize3xs : tokens.iconSize2xs;
     final textStyle = compact
-        ? resolveAppTextStyle(
-            context,
-            size: AppTextSize.s10,
-            weight: AppTextWeight.medium,
-            tone: AppTextTone.onMedia,
+        ? context.appText.micro.copyWith(
+            fontWeight: FontWeight.w500,
+            color: context.appTextPalette.onMedia,
             height: 13 / 10,
             letterSpacing: 0.12,
           )
-        : resolveAppTextStyle(
-            context,
-            size: AppTextSize.s12,
-            weight: AppTextWeight.semibold,
-            tone: AppTextTone.onMedia,
-          ).copyWith(
+        : context.appText.captionStrong.copyWith(
+            color: context.appTextPalette.onMedia,
             height: 1,
             leadingDistribution: TextLeadingDistribution.even,
           );
@@ -109,7 +101,6 @@ class AppMediaBadge extends StatelessWidget {
               Flexible(
                 child: Text(
                   label,
-                  key: labelKey,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textStyle,

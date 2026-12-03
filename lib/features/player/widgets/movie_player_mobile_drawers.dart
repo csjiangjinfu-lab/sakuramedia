@@ -1,0 +1,200 @@
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sakuramedia/features/player/providers/movie_player_provider.dart';
+import 'package:sakuramedia/features/player/widgets/movie_player_menu_widgets.dart';
+import 'package:sakuramedia/features/player/widgets/movie_player_playback_info.dart';
+import 'package:sakuramedia/l10n/app_localizations.dart';
+import 'package:sakuramedia/theme.dart';
+import 'package:sakuramedia/widgets/base/layout/surface/app_surface.dart';
+
+enum MoviePlayerMobileDrawerType { speed, subtitle }
+
+typedef MoviePlayerMobileSpeedDisplayState = ({
+  double rate,
+  bool hasExplicitSelection,
+});
+
+const Duration _moviePlayerMobileDrawerAnimationDuration = Duration(
+  milliseconds: 220,
+);
+
+List<Widget> buildMoviePlayerMobileDrawerToggleButtons({
+  required MoviePlayerMobileDrawerType? activeDrawer,
+  required ValueListenable<MoviePlayerMobileSpeedDisplayState>
+  speedDisplayListenable,
+  required VoidCallback onSpeedButtonPressed,
+  required VoidCallback onSubtitleButtonPressed,
+}) {
+  return <Widget>[
+    ValueListenableBuilder<MoviePlayerMobileSpeedDisplayState>(
+      valueListenable: speedDisplayListenable,
+      builder: (context, speedDisplay, _) {
+        final showsRateLabel =
+            speedDisplay.hasExplicitSelection ||
+            (speedDisplay.rate - 1.0).abs() >= 0.001;
+        return MoviePlayerControlTextButton(
+          label: showsRateLabel
+              ? formatMoviePlayerPlaybackRateLabel(speedDisplay.rate)
+              : AppLocalizations.of(context).widgetMoviePlayerSpeed,
+          active: activeDrawer == MoviePlayerMobileDrawerType.speed,
+          onTap: onSpeedButtonPressed,
+        );
+      },
+    ),
+    Builder(
+      builder: (context) => MoviePlayerControlTextButton(
+        label: AppLocalizations.of(context).widgetMoviePlayerSubtitle,
+        active: activeDrawer == MoviePlayerMobileDrawerType.subtitle,
+        onTap: onSubtitleButtonPressed,
+      ),
+    ),
+  ];
+}
+
+Widget buildMoviePlayerMobileDrawerOverlay({
+  required BuildContext context,
+  required MoviePlayerMobileDrawerType? activeDrawer,
+  required MoviePlayerSubtitleState subtitleState,
+  required double currentRate,
+  required ValueListenable<bool> isApplyingSubtitleListenable,
+  required VoidCallback onDismiss,
+  required Future<void> Function(double rate) onRateSelected,
+  required Future<void> Function(int subtitleId) onSubtitleSelected,
+}) {
+  final overlayTokens = context.appOverlayTokens;
+  final verticalPadding = EdgeInsets.symmetric(
+    vertical: overlayTokens.drawerVerticalPadding,
+  );
+  return _buildSideDrawerHost(
+    context: context,
+    ignoring: activeDrawer == null,
+    onDismiss: onDismiss,
+    child: switch (activeDrawer) {
+      MoviePlayerMobileDrawerType.speed => _buildSideDrawerSurface(
+        context,
+        key: const ValueKey<String>('movie-player-mobile-speed-drawer'),
+        width: overlayTokens.playerDrawerWidth,
+        scrollable: true,
+        child: Padding(
+          padding: verticalPadding,
+          child: MoviePlayerSpeedOptionList(
+            currentRate: currentRate,
+            focusRing: false,
+            onRateSelected: onRateSelected,
+          ),
+        ),
+      ),
+      MoviePlayerMobileDrawerType.subtitle => AppSurfaceStyleScope(
+        key: const ValueKey<String>('movie-player-mobile-subtitle-drawer'),
+        style: AppSurfaceStyle.flat,
+        child: _buildSideDrawerSurface(
+          context,
+          width: overlayTokens.playerDrawerWidth,
+          scrollable: true,
+          child: Padding(
+            padding: verticalPadding,
+            child: MoviePlayerSubtitleMenuBody(
+              subtitleState: subtitleState,
+              isApplyingListenable: isApplyingSubtitleListenable,
+              focusRing: false,
+              disableSettingsWhileApplying: false,
+              onSubtitleSelected: onSubtitleSelected,
+            ),
+          ),
+        ),
+      ),
+      null => const SizedBox.shrink(
+        key: ValueKey<String>('movie-player-mobile-drawer-closed'),
+      ),
+    },
+  );
+}
+
+Widget buildMoviePlayerInfoSideDrawerOverlay({
+  required BuildContext context,
+  required bool isOpen,
+  required VoidCallback onDismiss,
+  required ValueListenable<MoviePlayerPlaybackInfoSnapshot> infoListenable,
+  MoviePlayerMediaInfo? mediaInfo,
+}) {
+  return _buildSideDrawerHost(
+    context: context,
+    ignoring: !isOpen,
+    onDismiss: onDismiss,
+    child: isOpen
+        ? _buildSideDrawerSurface(
+            context,
+            key: const ValueKey<String>('movie-player-info-side-drawer'),
+            width: context.appOverlayTokens.playerInfoDrawerWidth,
+            padding: EdgeInsets.all(context.appSpacing.md),
+            child: MoviePlayerPlaybackInfoPanel(
+              infoListenable: infoListenable,
+              mediaInfo: mediaInfo,
+            ),
+          )
+        : const SizedBox.shrink(
+            key: ValueKey<String>('movie-player-info-side-drawer-closed'),
+          ),
+  );
+}
+
+Widget _buildSideDrawerHost({
+  required BuildContext context,
+  required bool ignoring,
+  required VoidCallback onDismiss,
+  required Widget child,
+}) {
+  return IgnorePointer(
+    ignoring: ignoring,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onDismiss,
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.appOverlayTokens.playerDrawerHorizontalInset,
+          ),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {},
+            child: AnimatedSwitcher(
+              duration: _moviePlayerMobileDrawerAnimationDuration,
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(1, 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _buildSideDrawerSurface(
+  BuildContext context, {
+  Key? key,
+  required double width,
+  required Widget child,
+  EdgeInsetsGeometry? padding,
+  bool scrollable = false,
+}) {
+  return AppSurface(
+    key: key,
+    width: width,
+    height: double.infinity,
+    borderRadius: BorderRadius.horizontal(
+      left: Radius.circular(context.appOverlayTokens.surfaceRadius),
+    ),
+    role: AppSurfaceRole.popover,
+    padding: padding,
+    child: scrollable ? SingleChildScrollView(child: child) : child,
+  );
+}

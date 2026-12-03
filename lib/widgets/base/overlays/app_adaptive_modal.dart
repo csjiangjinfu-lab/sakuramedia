@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:sakuramedia/app/app_platform.dart';
+import 'package:sakuramedia/core/platform/app_platform.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/overlays/app_bottom_drawer.dart';
 import 'package:sakuramedia/widgets/base/overlays/app_dialog.dart';
-import 'package:sakuramedia/widgets/base/overlays/app_desktop_dialog.dart';
 import 'package:sakuramedia/widgets/base/overlays/app_modal_dismiss_controller.dart';
 
 /// 决定 [showAppAdaptiveModal] 用哪种壳显示。
@@ -60,12 +59,10 @@ class AppAdaptiveModalShellScope extends InheritedWidget {
 /// 透传为 drawer 分支的 `drawerKey`、dialog 分支的 `dialogKey`，需要两端各用
 /// 不同测试锚点时再传 [dialogKey] / [drawerKey]（优先级高于 `modalKey`）。
 /// 桌面端默认使用 [desktopWidth] / [desktopHeight]；需要保留原有最大尺寸时
-/// 传 [desktopConstraints]（与 width/height 互斥），[desktopInsetPadding]
-/// / [desktopContentKey] / [desktopBackgroundColor] / [desktopOnClose] 则透传给
+/// 传 [desktopConstraints]（与 width/height 互斥），[desktopInsetPadding] /
+/// [desktopBackgroundColor] / [desktopOnClose] 则透传给
 /// [AppDesktopDialog]。[drawerIgnoreTopSafeArea] 透传给 [showAppBottomDrawer]。
 ///
-/// 收敛此前多处手写「`AppPlatform == mobile ? drawer : dialog`」dispatch
-/// （配置页的 Provider 表单 / directory_picker_dialog）。
 /// [showAppConfirmDialog] 走的是同类模式的专用版；一般表单/流程弹窗用这个。
 Future<T?> showAppAdaptiveModal<T>({
   required BuildContext context,
@@ -77,7 +74,6 @@ Future<T?> showAppAdaptiveModal<T>({
   double? desktopHeight,
   BoxConstraints? desktopConstraints,
   EdgeInsets? desktopInsetPadding,
-  Key? desktopContentKey,
   Color? desktopBackgroundColor,
   VoidCallback? desktopOnClose,
   double mobileHeightFactor = 0.9,
@@ -119,14 +115,13 @@ Future<T?> showAppAdaptiveModal<T>({
       child: builder(dialogContext),
     );
     return AppDesktopDialog(
-      dialogKey: dialogKey ?? modalKey,
+      key: dialogKey ?? modalKey,
       width: desktopConstraints == null
           ? desktopWidth ?? dialogContext.appLayoutTokens.dialogWidthMd
           : null,
       height: desktopConstraints == null ? desktopHeight : null,
       constraints: desktopConstraints,
       insetPadding: desktopInsetPadding,
-      contentKey: desktopContentKey,
       backgroundColor: desktopBackgroundColor,
       onClose: desktopOnClose,
       showCloseButton: showDesktopCloseButton,

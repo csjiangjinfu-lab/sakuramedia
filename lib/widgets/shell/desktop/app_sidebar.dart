@@ -1,35 +1,39 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sakuramedia/app/providers/app_shell_providers.dart';
-import 'package:sakuramedia/features/activity/presentation/providers/notification_center_provider.dart';
-import 'package:sakuramedia/features/configuration/presentation/providers/configuration_tab_request_provider.dart';
-import 'package:sakuramedia/features/auth/presentation/actions/auth_actions.dart';
-import 'package:sakuramedia/routes/app_route.dart';
-import 'package:sakuramedia/routes/app_navigation.dart';
-import 'package:sakuramedia/routes/app_route_spec.dart';
+import 'package:go_router/go_router.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/layout/surface/app_surface.dart';
 import 'package:sakuramedia/widgets/shell/app_sidebar_account_card.dart';
 import 'package:sakuramedia/widgets/shell/desktop/app_sidebar_item.dart';
 import 'package:sakuramedia/widgets/shell/desktop/app_sidebar_nav_scroll_area.dart';
 import 'package:sakuramedia/widgets/shell/desktop/desktop_chrome_policy.dart';
+import 'package:sakuramedia/widgets/shell/shell_models.dart';
 import 'package:sakuramedia/widgets/shell/window/app_window_drag_area.dart';
 
 export 'app_sidebar_item.dart';
 
-class AppSidebar extends ConsumerWidget {
+class AppSidebar extends StatelessWidget {
   const AppSidebar({
     super.key,
     required this.currentPath,
     required this.navItems,
+    this.isCollapsed = false,
+    this.unreadNotificationCount = 0,
+    this.onLogout,
+    this.appearanceMenu,
+    this.versionFooter,
   });
 
   final String currentPath;
   final List<AppNavItem> navItems;
+  final bool isCollapsed;
+  final int unreadNotificationCount;
+  final VoidCallback? onLogout;
+  final Widget? appearanceMenu;
+  final Widget? versionFooter;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isCompact = ref.watch(appShellSidebarCollapsedProvider);
+  Widget build(BuildContext context) {
+    final isCompact = isCollapsed;
     final sidebarTokens = context.appSidebarTokens;
     final appColors = context.appColors;
     final chrome = DesktopChromePolicy.of(context);
@@ -40,7 +44,6 @@ class AppSidebar extends ConsumerWidget {
         : appColors.desktopSidebarGlassTint;
     if (useDesktopSidebarGlass) {
       return AnimatedContainer(
-        key: const Key('desktop-shell-sidebar'),
         duration: const Duration(milliseconds: 180),
         width: isCompact
             ? sidebarTokens.collapsedWidth
@@ -56,13 +59,11 @@ class AppSidebar extends ConsumerWidget {
             child: Padding(
               padding: EdgeInsets.all(sidebarTokens.outerInset),
               child: AppSurface(
-                key: const Key('desktop-sidebar-glass'),
                 width: sidebarTokens.expandedWidth,
                 borderRadius: BorderRadius.circular(sidebarTokens.panelRadius),
                 padding: EdgeInsets.zero,
                 child: _buildSidebarColumn(
                   context,
-                  ref,
                   fadeColor: glassTint,
                   isCompact: isCompact,
                   usesGlassSidebar: useDesktopSidebarGlass,
@@ -75,7 +76,6 @@ class AppSidebar extends ConsumerWidget {
     }
 
     return AnimatedContainer(
-      key: const Key('desktop-shell-sidebar'),
       duration: const Duration(milliseconds: 180),
       width: isCompact
           ? sidebarTokens.collapsedWidth
@@ -101,7 +101,6 @@ class AppSidebar extends ConsumerWidget {
           maxWidth: sidebarTokens.expandedWidth,
           child: _buildSidebarColumn(
             context,
-            ref,
             fadeColor: appColors.sidebarBackground,
             isCompact: isCompact,
             usesGlassSidebar: useDesktopSidebarGlass,
@@ -112,8 +111,7 @@ class AppSidebar extends ConsumerWidget {
   }
 
   Widget _buildSidebarColumn(
-    BuildContext context,
-    WidgetRef ref, {
+    BuildContext context, {
     required Color fadeColor,
     required bool isCompact,
     required bool usesGlassSidebar,
@@ -149,15 +147,9 @@ class AppSidebar extends ConsumerWidget {
             Padding(
               padding: EdgeInsets.all(context.appSpacing.sm),
               child: AppSidebarAccountCard(
-                onLogout: () {
-                  context.logOut();
-                },
-                onOpenPluginUpdates: () {
-                  ref
-                      .read(configurationTabRequestProvider.notifier)
-                      .request('configuration-tab-plugins');
-                  context.goPrimary(AppRouteId.desktopConfiguration);
-                },
+                onLogout: onLogout ?? () {},
+                appearanceMenu: appearanceMenu,
+                versionFooter: versionFooter,
               ),
             ),
         ],
@@ -177,7 +169,23 @@ class AppSidebar extends ConsumerWidget {
       children.add(
         Padding(
           padding: EdgeInsets.only(bottom: context.appSpacing.xs),
-          child: _AppSidebarDestination(item: item, currentPath: currentPath),
+          child: AppSidebarItem(
+            key: Key('nav-group-${item.name}'),
+            icon: item.icon,
+            label: item.label,
+            selected: _isPrimaryPathSelected(currentPath, item.path),
+            badgeCount: item.badge == AppDrawerBadge.notifications
+                ? unreadNotificationCount
+                : null,
+            onTap: () {
+              GoRouter.optionURLReflectsImperativeAPIs = true;
+              if (item.pushMode) {
+                context.push(item.path);
+              } else {
+                context.go(item.path);
+              }
+            },
+          ),
         ),
       );
     }
@@ -193,7 +201,6 @@ class _SidebarSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      key: Key('sidebar-section-$label'),
       padding: EdgeInsets.only(
         top: context.appSpacing.md,
         bottom: context.appSpacing.xs,
@@ -202,44 +209,9 @@ class _SidebarSectionHeader extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: resolveAppTextStyle(
-          context,
-          size: AppTextSize.s10,
-          weight: AppTextWeight.regular,
-          tone: AppTextTone.muted,
-        ).copyWith(letterSpacing: 1.2),
+        style: context.appText.micro.copyWith(letterSpacing: 1.2),
       ),
     );
-  }
-}
-
-class _AppSidebarDestination extends ConsumerWidget {
-  const _AppSidebarDestination({required this.item, required this.currentPath});
-
-  final AppNavItem item;
-  final String currentPath;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    AppSidebarItem buildItem(int? badgeCount) {
-      return AppSidebarItem(
-        key: Key('nav-group-${item.name}'),
-        icon: item.icon,
-        label: item.label,
-        selected: _isPrimaryPathSelected(currentPath, item.path),
-        badgeCount: badgeCount,
-        onTap: () => context.goPrimary(item.routeId),
-      );
-    }
-
-    // 仅「通知」目的地订阅全局未读数，其它目的地不监听、避免无谓重建。
-    if (item.routeId != AppRouteId.desktopNotifications) {
-      return buildItem(null);
-    }
-    final unreadCount = ref.watch(
-      notificationCenterProvider.select((value) => value.unreadCount),
-    );
-    return buildItem(unreadCount);
   }
 }
 

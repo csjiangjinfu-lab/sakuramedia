@@ -1,0 +1,734 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sakuramedia/app/providers/api_providers.dart';
+import 'package:sakuramedia/core/network/api_error_message.dart';
+import 'package:sakuramedia/core/platform/app_platform.dart';
+import 'package:sakuramedia/features/downloads/widgets/subscription_feedback.dart';
+import 'package:sakuramedia/features/movies/data/movie_list_item_dto.dart';
+import 'package:sakuramedia/features/movies/providers/movie_summary_provider.dart';
+import 'package:sakuramedia/features/movies/providers/tag_selection_provider.dart';
+import 'package:sakuramedia/features/movies/widgets/movie_batch_selection.dart';
+import 'package:sakuramedia/features/movies/widgets/movie_collection_feature_actions.dart';
+import 'package:sakuramedia/features/movies/widgets/movie_placeholders.dart';
+import 'package:sakuramedia/features/movies/widgets/movie_summary_grid.dart';
+import 'package:sakuramedia/features/movies/widgets/tag_selector_panel.dart';
+import 'package:sakuramedia/features/playlists/data/playlist_dto.dart';
+import 'package:sakuramedia/features/playlists/providers/playlist_detail_provider.dart';
+import 'package:sakuramedia/features/playlists/providers/playlist_filter_state.dart';
+import 'package:sakuramedia/features/playlists/providers/playlist_mutation_events_provider.dart';
+import 'package:sakuramedia/features/playlists/widgets/playlist_banner_card.dart';
+import 'package:sakuramedia/features/playlists/widgets/playlist_dialogs.dart';
+import 'package:sakuramedia/features/playlists/widgets/playlist_filter_sections.dart';
+import 'package:sakuramedia/features/playlists/widgets/smart_playlist_editor.dart';
+import 'package:sakuramedia/features/settings/providers/plugins_provider.dart';
+import 'package:sakuramedia/features/shared/providers/paged_async_notifier.dart';
+import 'package:sakuramedia/features/shared/providers/provider_helpers.dart';
+import 'package:sakuramedia/features/shared/widgets/collections/collection_editor_dialog.dart';
+import 'package:sakuramedia/features/shared/widgets/paged_async_section.dart';
+import 'package:sakuramedia/l10n/app_localizations.dart';
+import 'package:sakuramedia/routes/app_route_paths.dart';
+import 'package:sakuramedia/routes/app_routes.dart';
+import 'package:sakuramedia/theme.dart';
+import 'package:sakuramedia/widgets/base/actions/app_glass_icon_button.dart';
+import 'package:sakuramedia/widgets/base/actions/app_icon_button.dart';
+import 'package:sakuramedia/widgets/base/actions/app_text_button.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_confirm_dialog.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_error_state.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_filter_result_loading_overlay.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_mobile_skeleton.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_skeletonizer.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_toast.dart';
+import 'package:sakuramedia/widgets/base/interaction/refresh/app_page_refresh_scope.dart';
+import 'package:sakuramedia/widgets/base/interaction/selection/multi_select_state_mixin.dart';
+import 'package:sakuramedia/widgets/base/layout/scrolling/app_adaptive_refresh_scroll_view.dart';
+import 'package:sakuramedia/widgets/base/layout/scrolling/app_bottom_safe_area_sliver.dart';
+import 'package:sakuramedia/widgets/base/layout/scrolling/app_paged_load_more_scope.dart';
+import 'package:sakuramedia/widgets/base/layout/scrolling/app_pinned_list_header.dart';
+import 'package:sakuramedia/widgets/base/navigation/app_glass_list_header.dart';
+import 'package:sakuramedia/widgets/base/navigation/app_mobile_list_header.dart';
+import 'package:sakuramedia/widgets/base/navigation/app_sort_menu_button.dart';
+import 'package:sakuramedia/widgets/base/overlays/app_action_menu.dart';
+import 'package:sakuramedia/widgets/base/overlays/app_glass_filter_popover.dart';
+import 'package:skeletonizer/skeletonizer.dart';
+
+class PlaylistDetailContent extends ConsumerStatefulWidget {
+  const PlaylistDetailContent({
+    super.key,
+    required this.playlistId,
+    required this.mobile,
+    this.movieFallbackPath,
+  });
+
+  final int playlistId;
+  final bool mobile;
+
+  /// 桌面端从影片详情返回时的落点；默认回到当前播放列表详情。
+  final String? movieFallbackPath;
+
+  @override
+  ConsumerState<PlaylistDetailContent> createState() =>
+      _PlaylistDetailContentState();
+}
+
+class _PlaylistDetailContentState extends ConsumerState<PlaylistDetailContent>
+    with
+        MultiSelectStateMixin<PlaylistDetailContent, String>,
+        MovieBatchSelectionMixin<PlaylistDetailContent> {
+  final _scrollController = ScrollController();
+  final _listHeaderKey = GlobalKey();
+  final _tagSelectionActive = ValueNotifier<bool>(false);
+
+  MovieSummaryScope? _scopeState;
+  TagSelectionScope? _tagSelectionScopeState;
+  PlaylistFilterState _savedFilterState = PlaylistFilterState.initial;
+  List<int> _savedTagIds = const <int>[];
+  TagMatchMode _savedTagMatch = TagMatchMode.or;
+
+  MovieSummaryScope get _scope => _scopeState!;
+
+  TagSelectionScope get _tagSelectionScope => _tagSelectionScopeState!;
+
+  bool get _isMobile =>
+      widget.mobile || AppPlatformScope.maybeOf(context) == AppPlatform.mobile;
+
+  PlaylistFilterState get _filterState =>
+      ref.read(movieSummaryProvider(_scope)).value?.filter.playlist ??
+      PlaylistFilterState.initial;
+
+  @override
+  int? get batchExcludedPlaylistId => widget.playlistId;
+
+  @override
+  MovieBatchToggleExecutor get batchSubscriptionExecutor =>
+      ref.read(movieSummaryProvider(_scope).notifier).batchToggleSubscription;
+
+  @override
+  List<String> get batchSelectableNumbers => [
+    for (final movie
+        in ref.read(movieSummaryProvider(_scope)).value?.paged.items ??
+            const <MovieListItemDto>[])
+      movie.movieNumber,
+  ];
+
+  @override
+  void dispose() {
+    _tagSelectionActive.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _syncSavedFilter(SmartPlaylistFilterDto? smartFilter) {
+    _savedFilterState = PlaylistFilterState.fromSmartFilter(smartFilter);
+    _savedTagIds = smartFilter?.tagIds ?? const <int>[];
+    _savedTagMatch = TagMatchModeX.fromApiValue(smartFilter?.tagMatch ?? 'or');
+  }
+
+  void _ensureScopes(PlaylistDto playlist) {
+    if (_scopeState != null) return;
+    final smartFilter = playlist.smartFilter;
+    _syncSavedFilter(smartFilter);
+    _scopeState = MovieSummaryScope.playlist(
+      playlistId: widget.playlistId,
+      initialPlaylistFilter: smartFilter == null ? null : _savedFilterState,
+      initialTagIds: _savedTagIds,
+      initialTagMatch: _savedTagMatch,
+    );
+    _tagSelectionScopeState = TagSelectionScope.custom(
+      instanceKey: 'playlist-detail:${widget.playlistId}',
+      initialSelectedTagIds: _savedTagIds,
+      initialMatchMode: _savedTagMatch,
+      preload: false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detailAsync = ref.watch(playlistDetailProvider(widget.playlistId));
+    final playlist = detailAsync.value;
+    if (detailAsync.isLoading && playlist == null) {
+      return const PlaylistDetailLoadingContent();
+    }
+    if (detailAsync.hasError && playlist == null) {
+      final l10n = AppLocalizations.of(context);
+      return AppErrorState(
+        title: l10n.playlistLoadFailed,
+        message: playlistDetailErrorMessage(detailAsync.error!, l10n: l10n),
+        onRetry: _retryInitialLoad,
+      );
+    }
+    if (playlist == null) return const SizedBox.shrink();
+    _ensureScopes(playlist);
+
+    final view = ref.watch(
+      movieSummaryProvider(
+        _scope,
+      ).select((async) => pagedViewSnapshot(async, (state) => state.paged)),
+    );
+    final subscriptionUpdating = ref.watch(
+      movieSummaryProvider(_scope).select(
+        (async) => StableSetSelection<String>(
+          async.value?.subscriptionUpdatingMovieNumbers ?? const <String>{},
+        ),
+      ),
+    );
+    final tagSelection = ref.watch(tagSelectionProvider(_tagSelectionScope));
+    ref.listen(tagSelectionProvider(_tagSelectionScope), (previous, next) {
+      if (previous == null) return;
+      if (listEquals(previous.selectedTagIds, next.selectedTagIds) &&
+          previous.matchMode == next.matchMode) {
+        return;
+      }
+      _tagSelectionActive.value = !_tagsMatchSaved(next);
+      _applyTagSelection(next);
+    });
+
+    final l10n = AppLocalizations.of(context);
+    final slivers = [
+      AppPinnedSliverSection(
+        headerKey: _listHeaderKey,
+        before: [_buildBannerSliver(context, playlist, view, l10n)],
+        header: selectionMode
+            ? (_isMobile
+                  ? buildMobileBatchSelectionHeader()
+                  : buildGlassBatchSelectionToolbar())
+            : _buildListHeader(context, playlist, view, tagSelection),
+        headerBottomSpacing: _isMobile
+            ? context.appSpacing.md
+            : context.appSpacing.lg,
+        after: [
+          if (!view.filterUpdate.hasFailed || view.items.isNotEmpty)
+            AppSkeletonizer.sliver(
+              enabled: view.isInitialLoading,
+              child: MovieSummarySliver(
+                items: view.isInitialLoading
+                    ? movieListItemPlaceholders(count: 24)
+                    : view.items,
+                errorMessage: view.initialError != null
+                    ? _scope.errorText(l10n)
+                    : null,
+                emptyMessage:
+                    !_hasTemporaryFilterChanges(_filterState, tagSelection)
+                    ? l10n.playlistNoMovies
+                    : l10n.playlistNoMatchingMovies,
+                actions: MovieSummaryActions(
+                  onTap: (movie) => selectionAwareTap(
+                    movie.movieNumber,
+                    () => _openMovieDetail(context, movie),
+                  )(),
+                  onMenuRequest: (movie, globalPosition) =>
+                      requestMovieCollectionMenu(
+                        context,
+                        movie.movieNumber,
+                        globalPosition,
+                        isSubscribed: movie.isSubscribed,
+                        isBlacklisted: movie.isBlacklisted,
+                      ),
+                  onSubscriptionTap: (movie) =>
+                      _toggleMovieSubscription(movie.movieNumber),
+                  isSubscriptionUpdating: (movie) =>
+                      subscriptionUpdating.contains(movie.movieNumber),
+                  enableFeatureActions: true,
+                ),
+                selection: MovieSummarySelection<MovieListItemDto>(
+                  active: selectionMode,
+                  isSelected: (movie) => isSelected(movie.movieNumber),
+                  onToggle: (movie) => handleSelectTap(movie.movieNumber),
+                ),
+              ),
+            ),
+          PagedLoadMoreFooterSliver(
+            topSpacing: PagedFooterSpacing.md,
+            watchFooter: (ref) => ref.watch(
+              movieSummaryProvider(
+                _scope,
+              ).select((s) => pagedLoadMoreFooterSnapshot(s.value?.paged)),
+            ),
+            onLoadMore: (ref) =>
+                ref.read(movieSummaryProvider(_scope).notifier).loadMore(),
+          ),
+        ],
+      ),
+    ];
+
+    final listContent = widget.mobile
+        ? AppAdaptiveRefreshScrollView(
+            onRefresh: _handleRefresh,
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: slivers,
+          )
+        : CustomScrollView(controller: _scrollController, slivers: slivers);
+
+    final overlay = AppFilterResultLoadingOverlay(
+      surfaceColor: widget.mobile
+          ? context.appColors.surfaceCard.withValues(alpha: 0.9)
+          : context.appColors.surfacePage,
+      protectedHeaderKey: _listHeaderKey,
+      scrollController: _scrollController,
+      isLoading: view.filterUpdate.isLoading,
+      hasPreviousItems: view.items.isNotEmpty,
+      child: AppPagedLoadMoreScope(
+        canLoadMore: () =>
+            ref
+                .read(movieSummaryProvider(_scope))
+                .value
+                ?.paged
+                .canAutoLoadMore ??
+            false,
+        onLoadMore: () =>
+            ref.read(movieSummaryProvider(_scope).notifier).loadMore(),
+        child: listContent,
+      ),
+    );
+
+    return AppPageRefreshScope(
+      onRefresh: _handleRefresh,
+      child: _isMobile
+          ? Column(
+              children: [
+                Expanded(child: overlay),
+                if (selectionMode) buildMobileBatchSelectionBottomBar(),
+              ],
+            )
+          : overlay,
+    );
+  }
+
+  Widget _buildBannerSliver(
+    BuildContext context,
+    PlaylistDto playlist,
+    PagedViewSnapshot<MovieListItemDto> view,
+    AppLocalizations l10n,
+  ) {
+    final spacing = context.appSpacing;
+    final colors = context.appColors;
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: spacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: spacing.sm,
+          children: [
+            Stack(
+              children: [
+                PlaylistBannerCard(
+                  title: playlist.name,
+                  coverImageUrl: view.items.firstOrNull?.coverImage?.origin,
+                  badgeLabel: playlist.isSmart ? l10n.playlistSmartBadge : null,
+                ),
+                if (playlist.isMutable || playlist.isDeletable)
+                  Positioned(
+                    top: spacing.sm,
+                    right: spacing.sm,
+                    child: Builder(
+                      builder: (buttonContext) => AppIconButton(
+                        size: AppIconButtonSize.mini,
+                        tooltip: l10n.playlistActionsTooltip,
+                        semanticLabel: l10n.playlistActionsTooltip,
+                        borderRadius: context.appRadius.pillBorder,
+                        backgroundColor: colors.mediaOverlayStrong,
+                        borderColor: colors.mediaOverlayBorder,
+                        iconColor: context.appTextPalette.onMedia,
+                        icon: const Icon(Icons.more_horiz_rounded),
+                        onPressed: () {
+                          final box =
+                              buttonContext.findRenderObject()! as RenderBox;
+                          _openActionMenu(
+                            playlist,
+                            box.localToGlobal(
+                              Offset(box.size.width, box.size.height),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (playlist.isSmart && playlist.smartFilter != null)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${l10n.playlistSavedConditions} · '
+                      '${smartPlaylistFilterSummary(playlist.smartFilter!, l10n)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.appText.captionMuted,
+                    ),
+                  ),
+                  AppTextButton(
+                    label: l10n.playlistEditSmartConditions,
+                    size: AppTextButtonSize.xSmall,
+                    onPressed: () => _editPlaylist(playlist),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleRefresh() async {
+    final l10n = AppLocalizations.of(context);
+    try {
+      await Future.wait<void>([
+        ref.read(playlistDetailProvider(widget.playlistId).notifier).refresh(),
+        ref.read(movieSummaryProvider(_scope).notifier).refresh(),
+      ]);
+    } catch (error) {
+      if (mounted) {
+        showToast(
+          apiErrorMessage(
+            error,
+            fallback: l10n.playlistRefreshFailed,
+            l10n: l10n,
+          ),
+          tone: AppToastTone.error,
+        );
+      }
+    }
+  }
+
+  void _retryInitialLoad() {
+    ref.invalidate(playlistDetailProvider(widget.playlistId));
+    if (_scopeState != null) ref.invalidate(movieSummaryProvider(_scope));
+  }
+
+  void _openMovieDetail(BuildContext context, MovieListItemDto movie) {
+    context.push(
+      AppPaths.movieDetail(movie.movieNumber, mobile: widget.mobile),
+      extra: widget.mobile
+          ? null
+          : (widget.movieFallbackPath ??
+                AppPaths.playlistDetail(widget.playlistId)),
+    );
+  }
+
+  Future<void> _openActionMenu(PlaylistDto playlist, Offset position) async {
+    final action = await showPlaylistDetailActionMenu(
+      context: context,
+      playlist: playlist,
+      presentation: _isMobile
+          ? AppMenuPresentation.bottomDrawer
+          : AppMenuPresentation.popup,
+      position: position,
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case PlaylistDetailActionType.edit:
+        await _editPlaylist(playlist);
+      case PlaylistDetailActionType.delete:
+        await _deletePlaylist(playlist);
+    }
+  }
+
+  Future<void> _editPlaylist(PlaylistDto playlist) async {
+    final updated = playlist.isSmart
+        ? await showSmartPlaylistEditor(context, playlist: playlist)
+        : await showPlaylistEditor(
+            context,
+            playlist: playlist,
+            presentation: _isMobile
+                ? CollectionEditorPresentation.drawer
+                : CollectionEditorPresentation.dialog,
+          );
+    if (!mounted || updated == null) return;
+    ref
+        .read(playlistDetailProvider(widget.playlistId).notifier)
+        .applyUpdated(updated);
+    ref.read(playlistMutationEventsProvider.notifier).reportUpdated(updated);
+    if (playlist.isSmart) {
+      _syncSavedFilter(updated.smartFilter);
+      _syncViewToSavedFilter(_savedFilterState, refreshIfUnchanged: true);
+    }
+  }
+
+  Future<void> _deletePlaylist(PlaylistDto playlist) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: l10n.playlistDeleteTitle,
+      message: l10n.playlistDeleteMessage(playlist.name),
+      danger: true,
+      confirmLabel: l10n.commonDelete,
+      failureFallback: l10n.playlistDeleteFailed,
+      onConfirm: () =>
+          ref.read(playlistsApiProvider).deletePlaylist(playlist.id),
+    );
+    if (!confirmed || !mounted) return;
+    ref
+        .read(playlistMutationEventsProvider.notifier)
+        .reportDeleted(playlist.id);
+    showToast(l10n.playlistDeletedToast, tone: AppToastTone.success);
+    if (context.canPop()) {
+      context.pop();
+      return;
+    }
+    context.go(widget.mobile ? mobileOverviewPath : desktopPlaylistsPath);
+  }
+
+  Widget _buildListHeader(
+    BuildContext context,
+    PlaylistDto playlist,
+    PagedViewSnapshot<MovieListItemDto> view,
+    TagSelectionState tagSelection,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    final filter = _filterState;
+    final hasTempChanges = _hasTemporaryFilterChanges(filter, tagSelection);
+    final total = view.isInitialLoading && view.total == 0
+        ? playlist.movieCount
+        : view.total;
+    final countLabel = hasTempChanges
+        ? l10n.playlistMovieCountTemporary(total, playlist.movieCount)
+        : l10n.playlistMovieCount(total);
+    final filterLabel = _playlistFilterLabel(filter, tagSelection, l10n);
+    final savedSortLabel = playlistSortLabel(playlist.smartFilter?.sort, l10n);
+    final defaultSortLabel = playlist.isSmart && savedSortLabel != null
+        ? l10n.playlistSortSaved(savedSortLabel)
+        : l10n.playlistSortDefault;
+    void retryFilter() =>
+        ref.read(movieSummaryProvider(_scope).notifier).retryFilter();
+
+    if (_isMobile) {
+      return AppMobileListHeader(
+        leading: AppMobileHeaderText(countLabel: countLabel),
+        actions: [
+          AppGlassFilterIconButton(
+            summary: filterLabel,
+            isActive: hasTempChanges,
+            onPressed: _openFilterDrawer,
+          ),
+          _buildSortMenuButton(
+            context,
+            filterState: filter,
+            defaultOptionLabel: defaultSortLabel,
+          ),
+          AppGlassIconButton(
+            tooltip: l10n.baseSelect,
+            icon: Icons.check_circle_outline,
+            onPressed: batchSelectableNumbers.isEmpty ? null : enterSelection,
+          ),
+        ],
+        filterUpdate: view.filterUpdate,
+        hasPreviousFilterItems: view.items.isNotEmpty,
+        onRetryFilter: retryFilter,
+      );
+    }
+
+    return AppGlassListHeader(
+      leading: AppGlassFilterPopover(
+        scrollable: true,
+        isDefault: !hasTempChanges,
+        onReset: _resetFilters,
+        label: filterLabel,
+        tooltip: l10n.baseFilterTooltip,
+        info: [AppGlassHeaderText(label: countLabel)],
+        panelBuilder: (context) => PlaylistFilterSectionGroup(
+          filterState: filter,
+          onChanged: _applyFilter,
+          tagSection: TagFilterSection(scope: _tagSelectionScope),
+        ),
+      ),
+      trailing: AppGlassHeaderGroup(
+        children: [
+          _buildSortMenuButton(
+            context,
+            filterState: filter,
+            defaultOptionLabel: defaultSortLabel,
+          ),
+          AppGlassHeaderButton(
+            icon: Icons.check_circle_outline,
+            label: l10n.baseSelect,
+            enabled: batchSelectableNumbers.isNotEmpty,
+            onTap: enterSelection,
+          ),
+        ],
+      ),
+      filterUpdate: view.filterUpdate,
+      hasPreviousFilterItems: view.items.isNotEmpty,
+      onRetryFilter: retryFilter,
+    );
+  }
+
+  Widget _buildSortMenuButton(
+    BuildContext context, {
+    required PlaylistFilterState filterState,
+    required String defaultOptionLabel,
+  }) {
+    final statsEnabled = ref.watch(statsFeaturesEnabledProvider);
+    final effectiveState = statsEnabled
+        ? filterState
+        : filterState.withoutStatsFeatures();
+    return AppSortMenuButton<PlaylistSortField>(
+      fields: visiblePlaylistSortFields(statsEnabled: statsEnabled),
+      selectedField: effectiveState.sortField,
+      fieldLabelBuilder: (value) => value.label(AppLocalizations.of(context)),
+      selectedDirection: effectiveState.sortDirection,
+      onSortChanged: (field, direction, _) => _applyFilter(
+        effectiveState.copyWith(sortField: field, sortDirection: direction),
+      ),
+      defaultOptionLabel: defaultOptionLabel,
+      directionVisibleWhen: (field) => field != null,
+      useDrawer: _isMobile,
+      glassGrouped: !_isMobile,
+    );
+  }
+
+  void _prepareFilterChange() {
+    if (selectionMode) exitSelection();
+    AppPinnedListHeader.scrollToStart(_listHeaderKey, _scrollController);
+  }
+
+  void _syncViewToSavedFilter(
+    PlaylistFilterState filterState, {
+    bool refreshIfUnchanged = false,
+  }) {
+    _tagSelectionActive.value = false;
+    ref
+        .read(movieSummaryProvider(_scope).notifier)
+        .applyPlaylistViewFilter(
+          filterState,
+          tagIds: _savedTagIds,
+          tagMatch: _savedTagMatch,
+          refreshIfUnchanged: refreshIfUnchanged,
+        );
+    ref
+        .read(tagSelectionProvider(_tagSelectionScope).notifier)
+        .replaceSelection(_savedTagIds, matchMode: _savedTagMatch);
+  }
+
+  void _applyFilter(PlaylistFilterState nextState) {
+    if (nextState.matches(_filterState)) return;
+    _prepareFilterChange();
+    ref
+        .read(movieSummaryProvider(_scope).notifier)
+        .applyPlaylistFilter(nextState);
+  }
+
+  void _resetFilters() {
+    final current = _filterState;
+    _syncViewToSavedFilter(
+      _savedFilterState.copyWith(
+        sortField: current.sortField,
+        sortDirection: current.sortDirection,
+      ),
+    );
+  }
+
+  Future<void> _openFilterDrawer() {
+    final current = _filterState;
+    return showMobilePlaylistFilterDrawer(
+      context,
+      current: current,
+      initial: _savedFilterState.copyWith(
+        sortField: current.sortField,
+        sortDirection: current.sortDirection,
+      ),
+      onChanged: _applyFilter,
+      tagSection: TagFilterSection(scope: _tagSelectionScope),
+      extraActive: _tagSelectionActive,
+      onReset: _resetFilters,
+      isDefault: (value) =>
+          value.matchesFilters(_savedFilterState) &&
+          _tagsMatchSaved(ref.read(tagSelectionProvider(_tagSelectionScope))),
+    );
+  }
+
+  bool _tagsMatchSaved(TagSelectionState selection) =>
+      listEquals(selection.selectedTagIds, _savedTagIds) &&
+      selection.matchMode == _savedTagMatch;
+
+  bool _hasTemporaryFilterChanges(
+    PlaylistFilterState filter,
+    TagSelectionState tagSelection,
+  ) =>
+      !filter.matchesFilters(_savedFilterState) ||
+      !_tagsMatchSaved(tagSelection);
+
+  String _playlistFilterLabel(
+    PlaylistFilterState filter,
+    TagSelectionState tagSelection,
+    AppLocalizations l10n,
+  ) {
+    final filterLabel = filter.triggerLabel(l10n);
+    if (tagSelection.selectedTagIds.isEmpty) return filterLabel;
+    final tagLabel = l10n.moviePageTagFilterCount(
+      tagSelection.selectedTagIds.length,
+    );
+    return filter.hasActiveFilters ? '$filterLabel · $tagLabel' : tagLabel;
+  }
+
+  void _applyTagSelection(TagSelectionState selection) {
+    final current = ref.read(movieSummaryProvider(_scope)).value?.filter;
+    if (current != null &&
+        listEquals(current.tagIds, selection.selectedTagIds) &&
+        current.tagMatch == selection.matchMode) {
+      return;
+    }
+    _prepareFilterChange();
+    final notifier = ref.read(movieSummaryProvider(_scope).notifier);
+    if (selection.hasSelection) {
+      notifier.applyTagFilter(
+        tagIds: selection.selectedTagIds,
+        tagMatch: selection.matchMode,
+      );
+    } else {
+      notifier.clearTagFilter();
+    }
+  }
+
+  Future<void> _toggleMovieSubscription(String movieNumber) async {
+    final result = await ref
+        .read(movieSummaryProvider(_scope).notifier)
+        .toggleSubscription(movieNumber);
+    if (!mounted) return;
+    showMovieSubscriptionFeedback(result, l10n: AppLocalizations.of(context));
+  }
+}
+
+class PlaylistDetailLoadingContent extends StatelessWidget {
+  const PlaylistDetailLoadingContent({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSkeletonizer(
+      enabled: true,
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: PlaylistBannerCard(
+              title: BoneMock.words(2),
+              coverImageUrl: null,
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: context.appSpacing.sm),
+              child: Row(
+                children: [
+                  const AppSkeletonBlock(width: 96, height: 14),
+                  const Spacer(),
+                  AppSkeletonBlock(
+                    width: 76,
+                    height: context.appComponentTokens.buttonHeightXs,
+                    radius: context.appRadius.pillBorder,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          MovieSummarySliver(
+            items: movieListItemPlaceholders(count: 12),
+            actions: MovieSummaryActions(onTap: (_) {}),
+          ),
+          ...bottomSafeAreaSliver(context),
+        ],
+      ),
+    );
+  }
+}

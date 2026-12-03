@@ -1,10 +1,12 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sakuramedia/features/shared/data/sort_direction.dart';
+import 'package:sakuramedia/core/format/sort_direction.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/forms/app_filter_choice_section.dart';
 import 'package:sakuramedia/widgets/base/forms/app_segmented_control.dart';
 import 'package:sakuramedia/widgets/base/l10n/app_l10n.dart';
-import 'package:sakuramedia/widgets/base/layout/glass/app_glass_backend.dart';
+import 'package:sakuramedia/widgets/base/layout/surface/app_surface.dart';
+import 'package:sakuramedia/widgets/base/overlays/app_glass_anchored_menu.dart';
 
 typedef AppGlassPopoverTriggerBuilder =
     Widget Function(BuildContext context, VoidCallback toggle);
@@ -19,19 +21,14 @@ class AppGlassPopover extends StatelessWidget {
     super.key,
     required this.triggerBuilder,
     required this.contentBuilder,
-    this.panelKey,
     this.footer,
     this.footerBuilder,
     this.onOpened,
     this.scrollable = false,
-    this.scrollViewKey,
   });
 
   final AppGlassPopoverTriggerBuilder triggerBuilder;
   final AppGlassPopoverContentBuilder contentBuilder;
-
-  /// 内容根节点的 Key，测试用它判断弹层是否已经打开。
-  final Key? panelKey;
 
   final Widget? footer;
   final Widget Function(BuildContext context, VoidCallback close)?
@@ -40,44 +37,56 @@ class AppGlassPopover extends StatelessWidget {
 
   /// 复杂筛选面板开启：内容区限高并独立滚动，footer 保持固定。
   final bool scrollable;
-  final Key? scrollViewKey;
 
   @override
   Widget build(BuildContext context) {
-    return AppGlassPopoverBackend(
+    return buildAppSurfacePopover(
+      context,
       popoverWidth: 468,
-      popoverBorderRadius: 24,
-      autoAdjustToScreen: true,
-      screenPadding: const EdgeInsets.all(16),
+      popoverBorderRadius: context.appOverlayTokens.popoverRadius,
+      screenPadding: EdgeInsets.all(context.appSpacing.lg),
       triggerBuilder: triggerBuilder,
       onOpen: onOpened,
-      contentBuilder: (context, close) => _buildPanel(context, close),
+      flatBuilder: (context) => AppGlassAnchoredMenu(
+        width: 468,
+        minWidth: 468,
+        maxWidth: 468,
+        estimatedHeight: 360,
+        borderRadius: context.appOverlayTokens.popoverBorderRadius,
+        wrapInScrollView: false,
+        onOpen: onOpened,
+        triggerBuilder: (context, _, toggle) => triggerBuilder(context, toggle),
+        contentBuilder: _buildPanel,
+      ),
+      contentBuilder: (context, close) => _AppGlassPopoverEscapeScope(
+        onEscape: close,
+        child: _buildPanel(context, close),
+      ),
     );
   }
 
   Widget _buildPanel(BuildContext context, VoidCallback close) {
     final spacing = context.appSpacing;
     final footerWidget = footerBuilder?.call(context, close) ?? footer;
-    final body = contentBuilder(context, close);
-    final scrollableBody = scrollable
-        ? ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.65,
-            ),
-            child: SingleChildScrollView(
-              key: scrollViewKey,
-              primary: false,
-              child: body,
-            ),
-          )
-        : body;
-    final content = Padding(
+    Widget body = SingleChildScrollView(
+      primary: false,
+      child: contentBuilder(context, close),
+    );
+    if (scrollable) {
+      body = ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+        ),
+        child: body,
+      );
+    }
+    return Padding(
       padding: EdgeInsets.all(spacing.lg),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          scrollableBody,
+          Flexible(child: body),
           if (footerWidget != null) ...[
             SizedBox(height: spacing.lg),
             footerWidget,
@@ -85,49 +94,92 @@ class AppGlassPopover extends StatelessWidget {
         ],
       ),
     );
-    return KeyedSubtree(key: panelKey, child: content);
+  }
+}
+
+class _AppGlassPopoverEscapeScope extends StatefulWidget {
+  const _AppGlassPopoverEscapeScope({
+    required this.onEscape,
+    required this.child,
+  });
+
+  final VoidCallback onEscape;
+  final Widget child;
+
+  @override
+  State<_AppGlassPopoverEscapeScope> createState() =>
+      _AppGlassPopoverEscapeScopeState();
+}
+
+class _AppGlassPopoverEscapeScopeState
+    extends State<_AppGlassPopoverEscapeScope> {
+  final FocusScopeNode _focusScopeNode = FocusScopeNode(
+    debugLabel: 'AppGlassPopover',
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      // GlassPopover 首帧先在 Offstage 里测量固有高度，避免那次挂载抢走焦点。
+      final offstage = context.findAncestorWidgetOfExactType<Offstage>();
+      if (offstage?.offstage ?? false) {
+        return;
+      }
+      _focusScopeNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusScopeNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FocusScope(
+      node: _focusScopeNode,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          widget.onEscape();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: widget.child,
+    );
   }
 }
 
 /// 排序字段 + 方向的玻璃分节。
 ///
-/// 桌面弹层和移动抽屉共用；字段可空时由 [allowDefaultOption] 提供「默认」
-/// 选项，方向是否显示由 [directionVisibleWhen] 控制。
+/// 桌面弹层和移动抽屉共用；传入 [defaultOptionLabel] 时在字段前提供默认选项
+/// （选中回调 `null`），方向是否显示由 [directionVisibleWhen] 控制。
 class AppGlassSortSection<F> extends StatelessWidget {
   const AppGlassSortSection({
     super.key,
     required this.fields,
     required this.selectedField,
     required this.fieldLabelBuilder,
-    required this.onFieldChanged,
     required this.selectedDirection,
-    required this.onDirectionChanged,
+    required this.onSortChanged,
     this.directionVisibleWhen,
-    this.allowDefaultOption = false,
     this.defaultOptionLabel,
-    this.fieldKeyBuilder,
-    this.directionKeyBuilder,
-    this.defaultOptionKey,
-    this.fieldControlKey,
-    this.directionControlKey,
-    this.segmentedSize = AppSegmentedSize.regular,
   });
 
   final List<F> fields;
   final F? selectedField;
   final String Function(F field) fieldLabelBuilder;
-  final ValueChanged<F?> onFieldChanged;
   final SortDirection selectedDirection;
-  final ValueChanged<SortDirection> onDirectionChanged;
+  final void Function(F? field, SortDirection direction, bool fieldChanged)?
+  onSortChanged;
   final bool Function(F? field)? directionVisibleWhen;
-  final bool allowDefaultOption;
   final String? defaultOptionLabel;
-  final Key? Function(F field)? fieldKeyBuilder;
-  final Key? Function(SortDirection direction)? directionKeyBuilder;
-  final Key? defaultOptionKey;
-  final Key? fieldControlKey;
-  final Key? directionControlKey;
-  final AppSegmentedSize segmentedSize;
 
   bool get _showDirection => directionVisibleWhen?.call(selectedField) ?? true;
 
@@ -135,47 +187,42 @@ class AppGlassSortSection<F> extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = appL10n(context);
     final spacing = context.appSpacing;
+    final defaultLabel = defaultOptionLabel;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppFilterChoiceSection<F?>(
           title: l10n.baseSortTitle,
-          controlKey: fieldControlKey,
           items: <AppSegmentedItem<F?>>[
-            if (allowDefaultOption)
-              AppSegmentedItem<F?>(
-                value: null,
-                label: defaultOptionLabel ?? l10n.baseSortDefault,
-                key: defaultOptionKey,
-              ),
+            if (defaultLabel != null)
+              AppSegmentedItem<F?>(value: null, label: defaultLabel),
             for (final field in fields)
               AppSegmentedItem<F?>(
                 value: field,
                 label: fieldLabelBuilder(field),
-                key: fieldKeyBuilder?.call(field),
               ),
           ],
           selected: selectedField,
-          onChanged: onFieldChanged,
-          size: segmentedSize,
+          enabled: onSortChanged != null,
+          onChanged: (field) =>
+              onSortChanged?.call(field, selectedDirection, true),
         ),
         if (_showDirection) ...[
           SizedBox(height: spacing.lg),
           AppFilterChoiceSection<SortDirection>(
             title: l10n.baseSortDirectionTitle,
-            controlKey: directionControlKey,
             items: <AppSegmentedItem<SortDirection>>[
               for (final direction in SortDirection.values)
                 AppSegmentedItem<SortDirection>(
                   value: direction,
                   label: direction.label(l10n),
-                  key: directionKeyBuilder?.call(direction),
                 ),
             ],
             selected: selectedDirection,
-            onChanged: onDirectionChanged,
-            size: segmentedSize,
+            enabled: onSortChanged != null,
+            onChanged: (direction) =>
+                onSortChanged?.call(selectedField, direction, false),
           ),
         ],
       ],
@@ -189,12 +236,10 @@ class AppGlassFilterFooter extends StatelessWidget {
     super.key,
     required this.isDefault,
     required this.onReset,
-    this.resetKey,
   });
 
   final bool isDefault;
   final VoidCallback? onReset;
-  final Key? resetKey;
 
   @override
   Widget build(BuildContext context) {
@@ -202,19 +247,10 @@ class AppGlassFilterFooter extends StatelessWidget {
       children: [
         Text(
           appL10n(context).baseFilterAppliesImmediately,
-          style: resolveAppTextStyle(
-            context,
-            size: AppTextSize.s12,
-            weight: AppTextWeight.regular,
-            tone: AppTextTone.muted,
-          ),
+          style: context.appText.captionMuted,
         ),
         const Spacer(),
-        AppGlassResetButton(
-          enabled: !isDefault,
-          onPressed: onReset,
-          buttonKey: resetKey,
-        ),
+        AppGlassResetButton(enabled: !isDefault, onPressed: onReset),
       ],
     );
   }
@@ -226,23 +262,20 @@ class AppGlassResetButton extends StatelessWidget {
     super.key,
     required this.enabled,
     required this.onPressed,
-    this.buttonKey,
   });
 
   final bool enabled;
   final VoidCallback? onPressed;
-  final Key? buttonKey;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.appSpacing;
-    return AppGlassCustomButtonBackend(
-      key: buttonKey,
+    return AppSurfaceButton(
       onTap: onPressed ?? () {},
       enabled: enabled && onPressed != null,
       height: 34,
       borderRadius: 17,
-      style: AppGlassButtonStyle.filled,
+      filled: true,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: spacing.md),
         child: Row(
@@ -255,11 +288,9 @@ class AppGlassResetButton extends StatelessWidget {
             SizedBox(width: spacing.xs),
             Text(
               appL10n(context).baseFilterReset,
-              style: resolveAppTextStyle(
-                context,
-                size: AppTextSize.s12,
-                weight: AppTextWeight.medium,
-                tone: AppTextTone.primary,
+              style: context.appText.caption.copyWith(
+                fontWeight: FontWeight.w500,
+                color: context.appTextPalette.primary,
               ),
             ),
           ],

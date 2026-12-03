@@ -444,18 +444,26 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
       await _closeQuietly(response);
       return;
     }
+    final role = request.uri.queryParameters['r'] == playbackProxyAudioRole
+        ? playbackProxyAudioRole
+        : playbackProxyVideoRole;
 
     // A player may keep the previous loopback request open after a seek.
-    // Abort it explicitly so its upstream window cannot block the new seek.
-    _cancelSessionsForKey(key);
-    if (range != null && request.method != 'HEAD') {
+    // Abort only sessions of the same stream role so split video/audio streams
+    // do not cancel each other.
+    _cancelSessionsForKey(key, role);
+    if (role == playbackProxyVideoRole &&
+        range != null &&
+        request.method != 'HEAD') {
       _recordInterleaveRange(key, range);
     }
-    final session = _StreamSession(key, origin, policy);
+    final session = _StreamSession(key, role, origin, policy);
     _sessions.add(session);
     try {
       response.bufferOutput = false;
-      _log('▶ ${request.method} key=$key range=${rawRange ?? '(none)'}');
+      _log(
+        '▶ ${request.method} key=$key role=$role range=${rawRange ?? '(none)'}',
+      );
 
       if (request.method == 'HEAD' || range == null || range.start == null) {
         await _serveWithKnownTotal(session, response, range, request.method);
@@ -469,7 +477,7 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
         await _closeQuietly(response);
       }
       _log(
-        '■ key=$key range=${rawRange ?? '(none)'} '
+        '■ key=$key role=$role range=${rawRange ?? '(none)'} '
         'in ${stopwatch.elapsedMilliseconds}ms',
       );
     } on _RangeNotSatisfiable catch (error) {
@@ -511,13 +519,15 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
     } finally {
       session.close();
       _sessions.remove(session);
-      _maybeParseMoov(key);
+      if (role == playbackProxyVideoRole) {
+        _maybeParseMoov(key);
+      }
     }
   }
 
-  void _cancelSessionsForKey(String key) {
+  void _cancelSessionsForKey(String key, String role) {
     for (final session in _sessions.toList()) {
-      if (session.key == key) {
+      if (session.key == key && session.role == role) {
         session.cancel();
       }
     }
@@ -599,7 +609,7 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
         _moovCaptures.length <= _captureBudgetKeys) {
       return;
     }
-    for (final key in _moovCaptures.keys.toList(growable: false)) {
+    for (final key in _moovCaptures.keys.toList()) {
       if (key == keepKey) {
         continue;
       }
@@ -631,7 +641,6 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
     if (moov == null) {
       return;
     }
-    _moovCaptures.remove(key);
     _staticParseInFlight.add(key);
     unawaited(_parseMoov(key, moov));
   }
@@ -675,8 +684,17 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
   ) async {
     final start = range.start!;
     final requestedEnd = range.end;
+    if (await _tryServeCachedHeadOrTail(
+      session,
+      response,
+      start,
+      requestedEnd,
+    )) {
+      return;
+    }
+    final upstreamWindowBytes = session.upstreamWindowBytes;
     final first = await _withGate(session, () async {
-      final maxWindowEnd = start + policy.upstreamWindowBytes - 1;
+      final maxWindowEnd = start + upstreamWindowBytes - 1;
       final firstEnd = requestedEnd == null
           ? maxWindowEnd
           : math.min(requestedEnd, maxWindowEnd);
@@ -703,43 +721,13 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
       return (total: knownTotal, end: end, windowEnd: windowEnd);
     });
 
-    final total = first.total;
-    final end = first.end;
-    var position = first.windowEnd + 1;
-    while (position <= end && !session.cancelled) {
-      final nextWindowEnd = math.min(
-        position + policy.upstreamWindowBytes - 1,
-        end,
-      );
-      var nextPosition = position;
-      await _withGate(session, () async {
-        final opened = await _openWindowWithRetry(
-          session,
-          position,
-          nextWindowEnd,
-        );
-        if (opened == null) {
-          throw const HttpException('upstream range request failed');
-        }
-        if (opened.totalLength != null && opened.totalLength != total) {
-          await _discardResponse(session, opened.response);
-          throw const HttpException('upstream total length changed');
-        }
-        final actualEnd = math.min(opened.end, nextWindowEnd);
-        await _pipeWindow(
-          session,
-          response,
-          opened.response,
-          position,
-          actualEnd,
-        );
-        nextPosition = actualEnd + 1;
-      });
-      if (nextPosition <= position) {
-        throw const HttpException('upstream returned an empty range');
-      }
-      position = nextPosition;
-    }
+    await _pipeRemainingWindows(
+      session,
+      response,
+      startPosition: first.windowEnd + 1,
+      end: first.end,
+      total: first.total,
+    );
   }
 
   Future<void> _serveWithKnownTotal(
@@ -787,12 +775,26 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
       return;
     }
 
-    var position = start;
+    await _pipeRemainingWindows(
+      session,
+      response,
+      startPosition: start,
+      end: end,
+      total: total,
+    );
+  }
+
+  Future<void> _pipeRemainingWindows(
+    _StreamSession session,
+    HttpResponse response, {
+    required int startPosition,
+    required int end,
+    required int total,
+  }) async {
+    var position = startPosition;
+    final upstreamWindowBytes = session.upstreamWindowBytes;
     while (position <= end && !session.cancelled) {
-      final windowEnd = math.min(
-        position + policy.upstreamWindowBytes - 1,
-        end,
-      );
+      final windowEnd = math.min(position + upstreamWindowBytes - 1, end);
       var nextPosition = position;
       await _withGate(session, () async {
         final opened = await _openWindowWithRetry(session, position, windowEnd);
@@ -963,7 +965,9 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
         }
         final take = math.min(remaining, data.length);
         final bytes = take == data.length ? data : data.sublist(0, take);
-        _captureMoovBytes(session.key, start + received, bytes);
+        if (session.role == playbackProxyVideoRole) {
+          _captureMoovBytes(session.key, start + received, bytes);
+        }
         try {
           session.responseStarted = true;
           response.add(bytes);
@@ -1003,7 +1007,42 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
       }
       _log('↓ window $start-$end ${received}B');
     }
-    _maybeParseMoov(session.key);
+    if (session.role == playbackProxyVideoRole) {
+      _maybeParseMoov(session.key);
+    }
+  }
+
+  Future<bool> _tryServeCachedHeadOrTail(
+    _StreamSession session,
+    HttpResponse response,
+    int start,
+    int? requestedEnd,
+  ) async {
+    if (session.role != playbackProxyAudioRole) {
+      return false;
+    }
+    final total = _knownTotals[session.key];
+    final capture = _moovCaptures[session.key];
+    if (total == null || total <= 0 || capture == null || start >= total) {
+      return false;
+    }
+    final maxEnd = requestedEnd == null
+        ? total - 1
+        : math.min(requestedEnd, total - 1);
+    if (start > maxEnd) {
+      throw _RangeNotSatisfiable(total);
+    }
+    final cached = capture.sliceAt(start, maxEnd: maxEnd);
+    if (cached == null || cached.isEmpty) {
+      return false;
+    }
+    final end = start + cached.length - 1;
+    _setRangeHeaders(response, session.origin, start, end, total);
+    session.responseStarted = true;
+    response.add(cached);
+    await response.flush().timeout(policy.downstreamFlushTimeout);
+    _log('↺ cache-hit key=${session.key} role=${session.role} $start-$end');
+    return true;
   }
 
   Future<void> _discardResponse(
@@ -1071,13 +1110,17 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
   static void _resetResponse(HttpResponse response) {
     try {
       response.headers.clear();
-    } catch (_) {}
+    } catch (_) {
+      // 响应流可能已进入发送或关闭状态，忽略清理异常。
+    }
   }
 
   Future<void> _closeQuietly(HttpResponse response) async {
     try {
       await response.close();
-    } catch (_) {}
+    } catch (_) {
+      // 下游连接可能已断开，忽略关闭异常。
+    }
   }
 
   void _log(String message) => _onLog?.call(message);
@@ -1104,7 +1147,9 @@ class _LoopbackRangePlaybackProxyWorker implements PlaybackRangeProxy {
     _staticCaptureClosed.clear();
     try {
       await _server.close(force: true);
-    } catch (_) {}
+    } catch (_) {
+      // 释放阶段允许 server 已提前关闭。
+    }
   }
 }
 
@@ -1216,6 +1261,7 @@ Map<String, Object?> _policyToMap(PlaybackProxyPolicy policy) =>
       'enabled': policy.enabled,
       'maxConcurrentUpstreamRequests': policy.maxConcurrentUpstreamRequests,
       'upstreamWindowBytes': policy.upstreamWindowBytes,
+      'audioUpstreamWindowBytes': policy.audioUpstreamWindowBytes,
       'upstreamTimeout': policy.upstreamTimeout.inMicroseconds,
       'downstreamFlushTimeout': policy.downstreamFlushTimeout.inMicroseconds,
       'retryDelay': policy.retryDelay.inMicroseconds,
@@ -1226,7 +1272,7 @@ Map<String, Object?> _policyToMap(PlaybackProxyPolicy policy) =>
       'defaultUpstreamHeaders': Map<String, String>.from(
         policy.defaultUpstreamHeaders,
       ),
-      'volatileQueryKeys': policy.volatileQueryKeys.toList(growable: false),
+      'volatileQueryKeys': policy.volatileQueryKeys.toList(),
     };
 
 PlaybackProxyPolicy _policyFromMap(Map<Object?, Object?> map) =>
@@ -1236,6 +1282,7 @@ PlaybackProxyPolicy _policyFromMap(Map<Object?, Object?> map) =>
       maxConcurrentUpstreamRequests:
           map['maxConcurrentUpstreamRequests'] as int,
       upstreamWindowBytes: map['upstreamWindowBytes'] as int,
+      audioUpstreamWindowBytes: map['audioUpstreamWindowBytes'] as int,
       upstreamTimeout: Duration(microseconds: map['upstreamTimeout'] as int),
       downstreamFlushTimeout: Duration(
         microseconds: map['downstreamFlushTimeout'] as int,
@@ -1267,16 +1314,21 @@ class _PlaybackOrigin {
 }
 
 class _StreamSession {
-  _StreamSession(this.key, this.origin, this._policy)
+  _StreamSession(this.key, this.role, this.origin, this._policy)
     : client = _createClient(_policy);
 
   final String key;
+  final String role;
   final _PlaybackOrigin origin;
   final PlaybackProxyPolicy _policy;
   HttpClient client;
   bool cancelled = false;
   bool responseStarted = false;
   bool gateHeld = false;
+
+  int get upstreamWindowBytes => role == playbackProxyAudioRole
+      ? _policy.audioUpstreamWindowBytes
+      : _policy.upstreamWindowBytes;
 
   static HttpClient _createClient(PlaybackProxyPolicy policy) {
     final client = HttpClient()
@@ -1308,7 +1360,9 @@ class _StreamSession {
   void close() {
     try {
       client.close(force: true);
-    } catch (_) {}
+    } catch (_) {
+      // 连接可能已释放，忽略强关异常。
+    }
   }
 }
 
@@ -1557,6 +1611,11 @@ class _MoovCapture {
     return _moovFromTail(_tail, total);
   }
 
+  Uint8List? sliceAt(int start, {required int maxEnd}) {
+    return _head.sliceAt(start, maxEnd: maxEnd) ??
+        _tail.sliceAt(start, maxEnd: maxEnd);
+  }
+
   static Uint8List? _moovFromStart(_MoovRangeBuffer buffer) {
     final bytes = buffer.bytes;
     if (bytes == null || buffer.start != 0) {
@@ -1661,6 +1720,25 @@ class _MoovRangeBuffer {
   int get allocatedBytes => _data.length;
 
   int get start => _start;
+
+  Uint8List? sliceAt(int start, {required int maxEnd}) {
+    if (_length == 0) {
+      return null;
+    }
+    final bufferEnd = _start + _length - 1;
+    if (start < _start || start > bufferEnd) {
+      return null;
+    }
+    final end = math.min(bufferEnd, maxEnd);
+    if (end < start) {
+      return null;
+    }
+    final localStart = start - _start;
+    final localEnd = end - _start + 1;
+    return Uint8List.fromList(
+      Uint8List.sublistView(_data, localStart, localEnd),
+    );
+  }
 
   void add(int offset, Uint8List bytes) {
     if (bytes.isEmpty) {

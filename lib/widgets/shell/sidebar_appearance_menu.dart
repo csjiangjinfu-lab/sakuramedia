@@ -1,9 +1,4 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sakuramedia/app/providers/app_shell_providers.dart';
-import 'package:sakuramedia/app/providers/appearance_providers.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/actions/app_icon_button.dart';
 import 'package:sakuramedia/widgets/base/interaction/app_interactive_surface.dart';
@@ -11,31 +6,43 @@ import 'package:sakuramedia/widgets/base/l10n/app_l10n.dart';
 import 'package:sakuramedia/widgets/base/overlays/app_glass_anchored_menu.dart';
 
 /// 账户卡里的明暗模式三态切换和主题色菜单。
-class SidebarAppearanceMenu extends ConsumerStatefulWidget {
-  const SidebarAppearanceMenu({super.key});
+class SidebarAppearanceMenu extends StatefulWidget {
+  const SidebarAppearanceMenu({
+    super.key,
+    this.themeMode = ThemeMode.system,
+    this.themeColor = AppThemeColor.crimson,
+    this.onThemeModeChanged,
+    this.onThemeColorChanged,
+    this.collapsed = false,
+  });
+
+  final ThemeMode themeMode;
+  final AppThemeColor themeColor;
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
+  final ValueChanged<AppThemeColor>? onThemeColorChanged;
+  final bool collapsed;
 
   @override
-  ConsumerState<SidebarAppearanceMenu> createState() =>
-      _SidebarAppearanceMenuState();
+  State<SidebarAppearanceMenu> createState() => _SidebarAppearanceMenuState();
 }
 
-class _SidebarAppearanceMenuState extends ConsumerState<SidebarAppearanceMenu> {
+class _SidebarAppearanceMenuState extends State<SidebarAppearanceMenu> {
   final AppGlassAnchoredMenuController _menuController =
       AppGlassAnchoredMenuController();
 
   @override
-  Widget build(BuildContext context) {
-    ref.listen<bool>(appShellSidebarCollapsedProvider, (_, next) {
-      if (next) {
-        _menuController.close();
-      }
-    });
+  void didUpdateWidget(covariant SidebarAppearanceMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.collapsed && widget.collapsed) {
+      _menuController.close();
+    }
+  }
 
-    final appearance = ref.watch(appearanceProvider);
-    final controller = ref.read(appearanceProvider.notifier);
+  @override
+  Widget build(BuildContext context) {
     final l10n = appL10n(context);
-    final mode = appearance.themeMode;
-    final themeColor = appearance.themeColor
+    final mode = widget.themeMode;
+    final themeColor = widget.themeColor
         .forBrightness(Theme.of(context).brightness)
         .primary;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -50,18 +57,16 @@ class _SidebarAppearanceMenuState extends ConsumerState<SidebarAppearanceMenu> {
       mainAxisSize: MainAxisSize.min,
       children: [
         AppIconButton(
-          key: const Key('sidebar-appearance-mode-toggle'),
           icon: Icon(_modeIcon(mode)),
           tooltip: _modeTooltip(mode, l10n),
           semanticLabel: _modeTooltip(mode, l10n),
           iconColor: context.appTextPalette.primary,
           backgroundColor: fill,
           borderColor: border,
-          onPressed: () => unawaited(controller.setThemeMode(_nextMode(mode))),
+          onPressed: () => widget.onThemeModeChanged?.call(_nextMode(mode)),
         ),
         SizedBox(width: context.appSpacing.sm),
         AppGlassAnchoredMenu(
-          key: const Key('sidebar-theme-color-button'),
           controller: _menuController,
           width: 220,
           minWidth: 220,
@@ -115,7 +120,6 @@ class _SidebarAppearanceMenuState extends ConsumerState<SidebarAppearanceMenu> {
               ),
             ),
           ),
-          panelKey: const Key('sidebar-theme-color-popover'),
           contentBuilder: (context, close) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -129,17 +133,11 @@ class _SidebarAppearanceMenuState extends ConsumerState<SidebarAppearanceMenu> {
                 ),
                 child: Text(
                   l10n.shellThemeColor,
-                  style: resolveAppTextStyle(
-                    context,
-                    size: AppTextSize.s12,
-                    weight: AppTextWeight.medium,
-                    tone: AppTextTone.secondary,
-                  ),
+                  style: context.appText.captionMid,
                 ),
               ),
               for (final themeColor in AppThemeColor.values)
                 AppGlassMenuRow(
-                  key: Key('sidebar-theme-color-${themeColor.id}'),
                   leading: Container(
                     width: context.appComponentTokens.iconSizeLg,
                     height: context.appComponentTokens.iconSizeLg,
@@ -152,22 +150,18 @@ class _SidebarAppearanceMenuState extends ConsumerState<SidebarAppearanceMenu> {
                     ),
                   ),
                   title: Text(themeColor.labelFor(l10n)),
-                  titleStyle: resolveAppTextStyle(
-                    context,
-                    size: AppTextSize.s12,
-                    weight: appearance.themeColor.id == themeColor.id
-                        ? AppTextWeight.medium
-                        : AppTextWeight.regular,
-                    tone: appearance.themeColor.id == themeColor.id
-                        ? AppTextTone.accent
-                        : AppTextTone.secondary,
-                  ),
-                  selected: appearance.themeColor.id == themeColor.id,
+                  titleStyle: widget.themeColor.id == themeColor.id
+                      ? context.appText.caption.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: context.appTextPalette.accent,
+                        )
+                      : context.appText.caption,
+                  selected: widget.themeColor.id == themeColor.id,
                   showCheckmark: true,
                   minHeight: 40,
                   onTap: () {
                     close();
-                    unawaited(controller.setThemeColor(themeColor));
+                    widget.onThemeColorChanged?.call(themeColor);
                   },
                 ),
             ],

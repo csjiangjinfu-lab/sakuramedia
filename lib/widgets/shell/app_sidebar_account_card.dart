@@ -3,7 +3,6 @@ import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/actions/app_icon_button.dart';
 import 'package:sakuramedia/widgets/base/l10n/app_l10n.dart';
 import 'package:sakuramedia/widgets/base/layout/surface/app_surface_style.dart';
-import 'package:sakuramedia/widgets/domain/updates/sidebar_version_info.dart';
 import 'package:sakuramedia/widgets/shell/sidebar_appearance_menu.dart';
 
 /// 侧栏底部账户卡：产品信息、外观入口、版本信息和退出登录。
@@ -13,12 +12,14 @@ class AppSidebarAccountCard extends StatelessWidget {
   const AppSidebarAccountCard({
     super.key = const Key('sidebar-account-card'),
     required this.onLogout,
-    required this.onOpenPluginUpdates,
+    this.appearanceMenu,
+    this.versionFooter,
     this.logoutKey = const Key('sidebar-logout-button'),
   });
 
   final VoidCallback onLogout;
-  final VoidCallback onOpenPluginUpdates;
+  final Widget? appearanceMenu;
+  final Widget? versionFooter;
   final Key logoutKey;
 
   @override
@@ -56,7 +57,6 @@ class AppSidebarAccountCard extends StatelessWidget {
           Row(
             children: <Widget>[
               Container(
-                key: const Key('sidebar-account-avatar'),
                 width: 30,
                 height: 30,
                 alignment: Alignment.center,
@@ -66,11 +66,9 @@ class AppSidebarAccountCard extends StatelessWidget {
                 ),
                 child: Text(
                   'S',
-                  style: resolveAppTextStyle(
-                    context,
-                    size: AppTextSize.s12,
-                    weight: AppTextWeight.medium,
-                  ).copyWith(color: Theme.of(context).colorScheme.onPrimary),
+                  style: context.appText.captionMid.copyWith(
+                    color: Theme.of(context).colorScheme.onPrimary,
+                  ),
                 ),
               ),
               SizedBox(width: spacing.sm),
@@ -81,13 +79,11 @@ class AppSidebarAccountCard extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       l10n.appTitle,
-                      key: const Key('sidebar-account-title'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: resolveAppTextStyle(
-                        context,
-                        size: AppTextSize.s12,
-                        weight: AppTextWeight.medium,
+                      style: context.appText.caption.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: context.appTextPalette.primary,
                       ),
                     ),
                     const SizedBox(height: 1),
@@ -105,13 +101,10 @@ class AppSidebarAccountCard extends StatelessWidget {
                         Flexible(
                           child: Text(
                             l10n.shellSignedIn,
-                            key: const Key('sidebar-account-status'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: resolveAppTextStyle(
-                              context,
-                              size: AppTextSize.s10,
-                              tone: AppTextTone.tertiary,
+                            style: context.appText.micro.copyWith(
+                              color: context.appTextPalette.tertiary,
                             ),
                           ),
                         ),
@@ -121,16 +114,12 @@ class AppSidebarAccountCard extends StatelessWidget {
                 ),
               ),
               SizedBox(width: spacing.xs),
-              const SidebarAppearanceMenu(),
+              appearanceMenu ?? const SidebarAppearanceMenu(),
             ],
           ),
           Row(
             children: <Widget>[
-              Expanded(
-                child: SidebarVersionInfo(
-                  onOpenPluginUpdates: onOpenPluginUpdates,
-                ),
-              ),
+              Expanded(child: versionFooter ?? const SizedBox.shrink()),
               SizedBox(width: spacing.xs),
               AppIconButton(
                 key: logoutKey,

@@ -1,12 +1,21 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sakuramedia/app/app_platform.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oktoast/oktoast.dart';
+import 'package:sakuramedia/core/platform/app_platform.dart';
+import 'package:sakuramedia/core/session/session_store.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
-import 'package:sakuramedia/routes/app_navigation.dart';
-import 'package:sakuramedia/routes/app_route.dart';
-import 'package:sakuramedia/routes/app_route_registry.dart';
-import 'package:sakuramedia/routes/app_route_target.dart';
+import 'package:sakuramedia/routes/app_route_paths.dart';
+import 'package:sakuramedia/routes/app_router.dart';
 import 'package:sakuramedia/routes/app_routes.dart';
+import 'package:sakuramedia/routes/routes_desktop.dart';
+import 'package:sakuramedia/routes/routes_mobile.dart';
+import 'package:sakuramedia/theme.dart';
+import 'package:sakuramedia/widgets/shell/desktop/app_desktop_shell.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/test_api_bundle.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -16,248 +25,139 @@ void main() {
     l10n = await AppLocalizations.delegate.load(const Locale('zh'));
   });
 
-  test('registry contains exactly the current route surface', () {
-    expect(appRoutes.definitions.length, 109);
-    expect(appRoutes.forPlatform(AppPlatform.desktop).length, 51);
-    expect(appRoutes.forPlatform(AppPlatform.mobile).length, 58);
-
-    expect(
-      appRoutes.scoped(AppPlatform.desktop, AppRouteScope.outsideShell).length,
-      6,
-    );
-    expect(
-      appRoutes.scoped(AppPlatform.desktop, AppRouteScope.branchRoot).length,
-      19,
-    );
-    expect(
-      appRoutes.scoped(AppPlatform.desktop, AppRouteScope.shellLevel).length,
-      26,
-    );
-    expect(
-      appRoutes.scoped(AppPlatform.mobile, AppRouteScope.outsideShell).length,
-      45,
-    );
-    expect(
-      appRoutes.scoped(AppPlatform.mobile, AppRouteScope.branchRoot).length,
-      5,
-    );
-    expect(
-      appRoutes.scoped(AppPlatform.mobile, AppRouteScope.branchChild).length,
-      8,
-    );
-    // 移动路由树只挂载 outsideShell 与分支，shellLevel 的移动路由不可达。
-    expect(
-      appRoutes.scoped(AppPlatform.mobile, AppRouteScope.shellLevel).length,
-      0,
-    );
-    final ids = appRoutes.definitions
-        .map((definition) => definition.id)
-        .toSet();
-    expect(ids.length, appRoutes.definitions.length);
-    expect(desktopPrimaryBranchOrder.length, 19);
-    expect(mobilePrimaryBranchOrder.length, 5);
-    expect(mobileOverviewBranchIndex, 0);
-  });
-
-  test('definitions expose the expected navigation metadata', () {
-    for (final definition in appRoutes.definitions) {
+  test('desktop and mobile route names are unique', () {
+    for (final routes in <List<GoRoute>>[
+      _collectGoRoutes(buildDesktopRouteTree()),
+      _collectGoRoutes(buildMobileRouteTree()),
+    ]) {
       expect(
-        definition.title(l10n).trim(),
-        isNotEmpty,
-        reason: '${definition.id} must have a non-empty title',
+        routes.map((route) => route.name).toSet().length,
+        routes.length,
       );
     }
+  });
 
-    final desktopItems = desktopNavItems(l10n);
-    expect(desktopItems.length, 22);
-    expect(
-      desktopItems.map((item) => item.name).toSet().length,
-      desktopItems.length,
-    );
-    expect(desktopItems.first.sectionLabel, isNull);
-    expect(
-      desktopItems.skip(1).every((item) => item.sectionLabel != null),
-      isTrue,
-    );
-    expect(desktopItems.map((item) => item.routeId).toList(), <AppRouteId>[
-      AppRouteId.desktopOverview,
-      AppRouteId.desktopDiscover,
-      AppRouteId.desktopMovies,
-      AppRouteId.desktopActors,
-      AppRouteId.desktopTags,
-      AppRouteId.desktopMoments,
-      AppRouteId.desktopClips,
-      AppRouteId.desktopPlaylists,
-      AppRouteId.desktopFavorites,
-      AppRouteId.desktopRecentlyPlayed,
-      AppRouteId.desktopRecentViews,
-      AppRouteId.desktopRatedMovies,
-      AppRouteId.desktopVideos,
-      AppRouteId.desktopRankings,
-      AppRouteId.desktopMedia,
-      AppRouteId.desktopMediaImport,
-      AppRouteId.desktopDownloadTasks,
-      AppRouteId.desktopActivity,
-      AppRouteId.desktopMovieSubscriptions,
-      AppRouteId.desktopNotifications,
-      AppRouteId.desktopAgentConnect,
-      AppRouteId.desktopConfiguration,
-    ]);
-
-    final mobileItems = mobileNavItems(l10n);
-    expect(mobileItems.length, 5);
-    expect(mobileItems.map((item) => item.routeId).toList(), <AppRouteId>[
-      AppRouteId.mobileOverview,
-      AppRouteId.mobileMovies,
-      AppRouteId.mobileActors,
-      AppRouteId.mobileRankings,
-      AppRouteId.mobilePornbox,
-    ]);
-
+  test('mobile drawer entries map to valid mobile routes and actions', () {
     var clientProxyTaps = 0;
-    final drawerSections = mobileDrawerSections(
+    final drawerEntries = mobileDrawerSections(
       l10n,
       onClientProxyTap: () => clientProxyTaps++,
-    );
-    expect(drawerSections.length, 5);
-    final drawerEntries = drawerSections
-        .expand((section) => section.entries)
-        .toList(growable: false);
-    expect(drawerEntries.length, 25);
+    ).expand((section) => section.entries).toList(growable: false);
+
     expect(
       drawerEntries.map((entry) => entry.key).toSet().length,
       drawerEntries.length,
     );
+
+    final mobileRoutePaths = _collectGoRoutes(
+      buildMobileRouteTree(),
+    ).map((route) => route.path).toSet();
     for (final entry in drawerEntries) {
-      if (entry.routeId case final routeId?) {
-        expect(() => appRoutes.byId(routeId), returnsNormally);
+      if (entry.path case final path?) {
+        expect(mobileRoutePaths.contains(path), isTrue, reason: path);
       }
     }
 
-    final clientProxyEntry = drawerEntries.singleWhere(
-      (entry) => entry.key == 'client-proxy',
-    );
-    clientProxyEntry.onTap!();
+    drawerEntries
+        .singleWhere((entry) => entry.key == 'client-proxy')
+        .onTap!();
     expect(clientProxyTaps, 1);
-
-    final subpages = appRoutes.definitions
-        .where((definition) => definition.subpageChrome != null)
-        .toList(growable: false);
-    expect(subpages.length, 47);
-    expect(
-      subpages
-          .where((definition) => definition.subpageChrome!.glassChrome)
-          .length,
-      28,
-    );
-    expect(
-      subpages
-          .where((definition) => definition.subpageChrome!.immersive)
-          .length,
-      1,
-    );
-    expect(
-      subpages
-          .where((definition) => !definition.subpageChrome!.autoHideAppBar)
-          .length,
-      1,
-    );
-    expect(
-      appRoutes.definitions
-          .where((definition) => !definition.showTopBar)
-          .length,
-      1,
-    );
-    expect(
-      appRoutes.definitions
-          .where((definition) => definition.layout == AppShellLayout.immersive)
-          .length,
-      1,
-    );
   });
 
-  test('every route target round-trips its path template', () {
-    for (final definition in appRoutes.definitions) {
-      final pathParameters = <String, String>{};
-      final expectedPath = definition.path.replaceAllMapped(
-        RegExp(r':([A-Za-z0-9_]+)'),
-        (match) {
-          final name = match.group(1)!;
-          pathParameters[name] = 'x';
-          return 'x';
-        },
-      );
-      final target = AppRouteTarget(
-        id: definition.id,
-        pathParameters: pathParameters,
-      );
-      expect(
-        target.path,
-        expectedPath,
-        reason: '${definition.id} did not round-trip its path',
-      );
+  testWidgets('desktop shell resolves top bar title, back target, and layout', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(1100, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final session = SessionStore.inMemory();
+    await session.saveBaseUrl('https://api.example.com');
+    await session.saveTokens(
+      accessToken: 'test',
+      refreshToken: 'test',
+      expiresAt: DateTime(2099),
+    );
+    addTearDown(session.dispose);
+    final bundle = await createTestApiBundle(session);
+    addTearDown(bundle.dispose);
+
+    final router = buildDesktopRouter(sessionStore: session)
+      ..go(desktopTagsPath);
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: bundle.riverpodOverrides(),
+        child: MaterialApp.router(
+          theme: sakuraThemeData,
+          locale: const Locale('zh'),
+          localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: const <Locale>[Locale('zh'), Locale('en')],
+          builder: (context, child) =>
+              OKToast(child: child ?? const SizedBox.shrink()),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 标签页隐藏顶栏
+    expect(find.byKey(const Key('desktop-shell-topbar')), findsNothing);
+
+    // 搜索关键词页动态解码标题并启用返回按钮
+    router.go(AppPaths.search(query: '舞雪'), extra: desktopMoviesPath);
+    await tester.pumpAndSettle();
+    final searchShell = tester.widget<AppDesktopShell>(
+      find.byType(AppDesktopShell),
+    );
+    expect(searchShell.showTopBar, isTrue);
+    expect(searchShell.layout, AppShellLayout.standard);
+    expect(searchShell.topBarConfig.title, '舞雪');
+    expect(searchShell.topBarConfig.isBackEnabled, isTrue);
+    expect(searchShell.topBarConfig.fallbackPath, desktopMoviesPath);
+
+    // 影片详情页使用沉浸布局并默认回退到影片库
+    router.go(AppPaths.movieDetail('ABC-001'));
+    await tester.pumpAndSettle();
+    final detailShell = tester.widget<AppDesktopShell>(
+      find.byType(AppDesktopShell),
+    );
+    expect(detailShell.layout, AppShellLayout.immersive);
+    expect(detailShell.topBarConfig.title, l10n.routeMovieDetailsTitle);
+    expect(detailShell.topBarConfig.isBackEnabled, isTrue);
+    expect(detailShell.topBarConfig.fallbackPath, desktopMoviesPath);
+  });
+
+  test('clip jobs routes are registered on both platforms', () {
+    final desktopNames = _collectGoRoutes(buildDesktopRouteTree())
+        .map((route) => route.name)
+        .toSet();
+    final mobileNames = _collectGoRoutes(buildMobileRouteTree())
+        .map((route) => route.name)
+        .toSet();
+    expect(desktopNames, contains('desktop-clip-jobs'));
+    expect(mobileNames, contains('mobile-clip-jobs'));
+  });
+}
+
+List<GoRoute> _collectGoRoutes(List<RouteBase> routes) {
+  final result = <GoRoute>[];
+  for (final route in routes) {
+    if (route is GoRoute) {
+      result.add(route);
+      result.addAll(_collectGoRoutes(route.routes));
+    } else if (route is ShellRoute) {
+      result.addAll(_collectGoRoutes(route.routes));
+    } else if (route is StatefulShellRoute) {
+      for (final branch in route.branches) {
+        result.addAll(_collectGoRoutes(branch.routes));
+      }
     }
-  });
-
-  test('outbound query parameters use canonical camelCase names', () {
-    for (final definition in appRoutes.definitions) {
-      if (definition.queryParameters.isEmpty) {
-        continue;
-      }
-      final queryParameters = <String, String?>{};
-      for (final parameter in definition.queryParameters) {
-        queryParameters[parameter.name] = switch (parameter.type) {
-          AppQueryType.string =>
-            parameter.defaultValue == 'all' ? 'sample' : 'sample',
-          AppQueryType.integer => '1',
-          AppQueryType.boolean => 'true',
-        };
-      }
-      final pathParameters = <String, String>{};
-      definition.path.replaceAllMapped(RegExp(r':([A-Za-z0-9_]+)'), (match) {
-        pathParameters[match.group(1)!] = 'x';
-        return 'x';
-      });
-      final target = AppRouteTarget(
-        id: definition.id,
-        pathParameters: pathParameters,
-        queryParameters: queryParameters,
-      );
-      final parsed = Uri.parse(target.location).queryParameters;
-      for (final parameter in definition.queryParameters) {
-        expect(
-          parsed[parameter.name],
-          queryParameters[parameter.name],
-          reason: '${definition.id} must emit ${parameter.name} in camelCase',
-        );
-        final alias = parameter.alias;
-        if (alias != null) {
-          expect(parsed.containsKey(alias), isFalse);
-        }
-      }
-    }
-  });
-
-  test('canonical query values are used by public route factories', () {
-    expect(
-      DesktopRoutes.downloadTasks(movieNumber: 'ABC-1').location,
-      contains('downloadMovieNumber=ABC-1'),
-    );
-    expect(
-      MobileRoutes.downloadTasks(movieNumber: 'ABC-1').location,
-      contains('downloadMovieNumber=ABC-1'),
-    );
-    expect(
-      DesktopRoutes.moviePlayer(
-        movieNumber: 'ABC-1',
-        mediaId: 9,
-        positionSeconds: 12,
-      ).location,
-      allOf(contains('mediaId=9'), contains('positionSeconds=12')),
-    );
-    expect(
-      DesktopRoutes.search(query: 'hello', useOnlineSearch: true).location,
-      contains('useOnlineSearch=true'),
-    );
-  });
+  }
+  return result;
 }

@@ -1,0 +1,190 @@
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sakuramedia/features/media/widgets/media_tag_filter_section.dart';
+import 'package:sakuramedia/features/movies/data/movie_filter_state.dart';
+import 'package:sakuramedia/features/movies/widgets/movie_filter_sections.dart';
+import 'package:sakuramedia/features/movies/widgets/tag_selector_panel.dart';
+import 'package:sakuramedia/features/playlists/providers/playlist_filter_state.dart';
+import 'package:sakuramedia/l10n/app_localizations.dart';
+import 'package:sakuramedia/theme.dart';
+import 'package:sakuramedia/widgets/base/forms/app_filter_chip.dart';
+import 'package:sakuramedia/widgets/base/navigation/app_mobile_filter_drawer_scaffold.dart';
+import 'package:sakuramedia/widgets/base/overlays/app_bottom_drawer.dart';
+
+/// 弹出移动端播放列表影片筛选底部抽屉，内容与桌面浮层共用 [PlaylistFilterSectionGroup]。
+Future<void> showMobilePlaylistFilterDrawer(
+  BuildContext context, {
+  required PlaylistFilterState current,
+  required PlaylistFilterState initial,
+  required ValueChanged<PlaylistFilterState> onChanged,
+  required bool Function(PlaylistFilterState value) isDefault,
+  Widget? tagSection,
+  ValueListenable<bool>? extraActive,
+  VoidCallback? onReset,
+}) {
+  return showAppBottomDrawer<void>(
+    context: context,
+    maxHeightFactor: 0.6,
+    builder: (sheetContext) => AppMobileFilterDrawer<PlaylistFilterState>(
+      current: current,
+      initial: initial,
+      onChanged: onChanged,
+      isDefault: isDefault,
+      extraActive: extraActive,
+      onReset: onReset,
+      contentBuilder: (context, local, onApply) => PlaylistFilterSectionGroup(
+        filterState: local,
+        onChanged: onApply,
+        tagSection: tagSection,
+      ),
+    ),
+  );
+}
+
+/// 普通播放列表和智能播放列表共用的临时筛选面板。
+class PlaylistFilterSectionGroup extends StatelessWidget {
+  const PlaylistFilterSectionGroup({
+    super.key,
+    required this.filterState,
+    required this.onChanged,
+    this.tagSection,
+  });
+
+  final PlaylistFilterState filterState;
+  final ValueChanged<PlaylistFilterState> onChanged;
+
+  /// 目录标签选择分节；调用方没有标签选择能力时不渲染。
+  final Widget? tagSection;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.appSpacing.lg,
+      children: [
+        _PlaylistMultiChoiceSection<MovieStatusFilter>(
+          title: l10n.widgetMovieFilterStatusTitle,
+          values: [
+            for (final value in MovieStatusFilter.values)
+              if (value != MovieStatusFilter.all) value,
+          ],
+          selected: filterState.statuses,
+          matchMode: filterState.statusMatch,
+          labelBuilder: (value) => value.labelWith(l10n),
+          onChanged: (values) =>
+              onChanged(filterState.copyWith(statuses: values)),
+          onMatchModeChanged: (value) =>
+              onChanged(filterState.copyWith(statusMatch: value)),
+        ),
+        _PlaylistMultiChoiceSection<MovieWatchStatusFilter>(
+          title: l10n.movieFilterWatchStatusTitle,
+          values: [
+            for (final value in MovieWatchStatusFilter.values)
+              if (value != MovieWatchStatusFilter.all) value,
+          ],
+          selected: filterState.watchStatuses,
+          matchMode: filterState.watchMatch,
+          labelBuilder: (value) => value.labelWith(l10n),
+          onChanged: (values) =>
+              onChanged(filterState.copyWith(watchStatuses: values)),
+          onMatchModeChanged: (value) =>
+              onChanged(filterState.copyWith(watchMatch: value)),
+        ),
+        _PlaylistMultiChoiceSection<PlaylistResolutionFilter>(
+          title: l10n.playlistFilterResolution,
+          values: PlaylistResolutionFilter.values,
+          selected: filterState.resolutions,
+          labelBuilder: (value) => value.label,
+          onChanged: (values) =>
+              onChanged(filterState.copyWith(resolutions: values)),
+        ),
+        MovieYearFilterSection(
+          options: buildDefaultMovieFilterYearOptions(),
+          selectedYears: filterState.years,
+          isLoading: false,
+          errorMessage: null,
+          onRetry: null,
+          onChanged: (value) => onChanged(filterState.copyWith(years: value)),
+        ),
+        ?tagSection,
+        MediaTagFilterSection(
+          mediaTagIds: filterState.mediaTagIds,
+          mediaTagMatch: filterState.mediaTagMatch,
+          onChanged: (ids, matchMode) => onChanged(
+            filterState.copyWith(mediaTagIds: ids, mediaTagMatch: matchMode),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PlaylistMultiChoiceSection<T> extends StatelessWidget {
+  const _PlaylistMultiChoiceSection({
+    required this.title,
+    required this.values,
+    required this.selected,
+    required this.labelBuilder,
+    required this.onChanged,
+    this.matchMode,
+    this.onMatchModeChanged,
+  });
+
+  final String title;
+  final List<T> values;
+  final Set<T> selected;
+  final String Function(T value) labelBuilder;
+  final ValueChanged<Set<T>> onChanged;
+  final TagMatchMode? matchMode;
+  final ValueChanged<TagMatchMode>? onMatchModeChanged;
+
+  void _toggle(T value) {
+    final next = Set<T>.of(selected);
+    if (!next.remove(value)) next.add(value);
+    onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final spacing = context.appSpacing;
+    final canChangeMatchMode =
+        selected.length > 1 && matchMode != null && onMatchModeChanged != null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: spacing.sm,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(title, style: context.appText.captionMid)),
+            if (canChangeMatchMode)
+              AppTagMatchModeToggle(
+                matchMode: matchMode!,
+                onChanged: onMatchModeChanged!,
+              ),
+          ],
+        ),
+        Wrap(
+          spacing: spacing.sm,
+          runSpacing: spacing.sm,
+          children: [
+            AppFilterChip(
+              label: l10n.playlistFilterAll,
+              selected: selected.isEmpty,
+              onPressed: selected.isEmpty ? null : () => onChanged(<T>{}),
+            ),
+            for (final value in values)
+              AppFilterChip(
+                label: labelBuilder(value),
+                selected: selected.contains(value),
+                onPressed: () => _toggle(value),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}

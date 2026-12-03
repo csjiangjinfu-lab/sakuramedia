@@ -87,7 +87,6 @@ class _PlaybackResumePromptState extends State<PlaybackResumePrompt> {
           maxWidth: context.appLayoutTokens.dialogWidthSm,
         ),
         child: AppSurface(
-          key: const Key('playback-resume-prompt'),
           borderRadius: context.appRadius.lgBorder,
           role: AppSurfaceRole.overlay,
           padding: EdgeInsets.symmetric(
@@ -119,28 +118,21 @@ class _PlaybackResumePromptState extends State<PlaybackResumePrompt> {
                       TextSpan(text: '${l10n.baseResumeLastWatched} '),
                       TextSpan(
                         text: formatMediaTimecode(widget.position.inSeconds),
-                        style: resolveAppTextStyle(
-                          context,
-                          size: AppTextSize.s14,
-                          weight: AppTextWeight.semibold,
-                          tone: AppTextTone.accent,
+                        style: context.appText.body.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: context.appTextPalette.accent,
                         ),
                       ),
                     ],
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: resolveAppTextStyle(
-                    context,
-                    size: AppTextSize.s14,
-                    tone: AppTextTone.primary,
-                  ),
+                  style: context.appText.body,
                 ),
               ),
               SizedBox(width: spacing.md),
               AppButton(
                 label: l10n.baseResumeContinue,
-                labelKey: const Key('playback-resume-continue-label'),
                 size: AppButtonSize.xSmall,
                 variant: AppButtonVariant.primary,
                 onPressed: () => _resolve(widget.onResume),
@@ -148,7 +140,6 @@ class _PlaybackResumePromptState extends State<PlaybackResumePrompt> {
               SizedBox(width: spacing.xs),
               AppTextButton(
                 label: l10n.baseResumeStartOver,
-                labelKey: const Key('playback-resume-start-over-label'),
                 size: AppTextButtonSize.xSmall,
                 onPressed: () => _resolve(widget.onStartOver),
               ),

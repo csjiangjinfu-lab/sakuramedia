@@ -3,17 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'package:sakuramedia/theme/app_component_tokens.dart';
 import 'package:sakuramedia/theme/app_colors.dart';
 import 'package:sakuramedia/theme/app_form_tokens.dart';
-import 'package:sakuramedia/theme/app_layout_tokens.dart';
-import 'package:sakuramedia/theme/app_motion.dart';
 import 'package:sakuramedia/theme/app_navigation_tokens.dart';
 import 'package:sakuramedia/theme/app_overlay_tokens.dart';
-import 'package:sakuramedia/theme/app_radius.dart';
 import 'package:sakuramedia/theme/app_shadows.dart';
-import 'package:sakuramedia/theme/app_sidebar_tokens.dart';
-import 'package:sakuramedia/theme/app_spacing.dart';
 import 'package:sakuramedia/theme/app_theme_color.dart';
-import 'package:sakuramedia/theme/app_toast_tokens.dart';
-import 'package:sakuramedia/theme/app_typography.dart';
+import 'package:sakuramedia/theme/app_text.dart';
 
 export 'package:sakuramedia/theme/app_component_tokens.dart';
 export 'package:sakuramedia/theme/app_colors.dart';
@@ -30,7 +24,7 @@ export 'package:sakuramedia/theme/app_sidebar_tokens.dart';
 export 'package:sakuramedia/theme/app_spacing.dart';
 export 'package:sakuramedia/theme/app_theme_color.dart';
 export 'package:sakuramedia/theme/app_toast_tokens.dart';
-export 'package:sakuramedia/theme/app_typography.dart';
+export 'package:sakuramedia/theme/app_text.dart';
 
 final sakuraThemeData = sakuraDesktopThemeData;
 
@@ -50,9 +44,6 @@ ThemeData buildSakuraDesktopThemeData({
     componentTokens: const AppComponentTokens.defaults(),
     formTokens: const AppFormTokens.defaults(),
     navigationTokens: const AppNavigationTokens.defaults(),
-    textScale: const AppTextScale.defaults(),
-    textWeights: const AppTextWeights.defaults(),
-    baseTextPalette: const AppTextPalette.defaults(),
   );
 }
 
@@ -66,9 +57,6 @@ ThemeData buildSakuraMobileThemeData({
     componentTokens: const AppComponentTokens.mobile(),
     formTokens: const AppFormTokens.mobile(),
     navigationTokens: const AppNavigationTokens.mobile(),
-    textScale: const AppTextScale.mobile(),
-    textWeights: const AppTextWeights.mobile(),
-    baseTextPalette: const AppTextPalette.mobile(),
   );
 }
 
@@ -78,17 +66,19 @@ ThemeData _buildSakuraThemeData({
   required AppComponentTokens componentTokens,
   required AppFormTokens formTokens,
   required AppNavigationTokens navigationTokens,
-  required AppTextScale textScale,
-  required AppTextWeights textWeights,
-  required AppTextPalette baseTextPalette,
 }) {
   final brand = themeColor.forBrightness(brightness);
   final colors = AppColors.of(themeColor: themeColor, brightness: brightness);
-  final textPalette =
-      (brightness == Brightness.dark
-              ? const AppTextPalette.dark()
-              : baseTextPalette)
-          .copyWith(accent: brand.accent);
+  final textPalette = AppTextPalette.of(
+    brightness: brightness,
+    accent: brand.accent,
+  );
+  final appText = AppText(
+    fontFamily: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
+        ? kAppWindowsFontFamily
+        : null,
+    palette: textPalette,
+  );
   final shadows = brightness == Brightness.dark
       ? const AppShadows.dark()
       : const AppShadows.defaults();
@@ -144,13 +134,22 @@ ThemeData _buildSakuraThemeData({
       thickness: WidgetStatePropertyAll<double>(0),
       interactive: false,
     ),
-    textTheme: textScale
-        .toTextTheme(textWeights)
-        .apply(
-          fontFamily: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
-              ? kAppWindowsFontFamily
-              : null,
-        ),
+    // 只为 Material 内置控件与裸 `Text` 兜底（`Material` 会把
+    // `textTheme.bodyMedium` 塞进 `DefaultTextStyle`）。业务代码一律走
+    // `context.appText.*`，不要读 `textTheme`（guard 测试会拦）。
+    textTheme: TextTheme(
+      displaySmall: appText.display,
+      headlineSmall: appText.headline,
+      titleLarge: appText.title,
+      titleMedium: appText.subtitle,
+      titleSmall: appText.bodyBold,
+      bodyLarge: appText.bodyMid,
+      bodyMedium: appText.body,
+      bodySmall: appText.caption,
+      labelLarge: appText.captionStrong,
+      labelMedium: appText.captionMuted,
+      labelSmall: appText.micro,
+    ),
     elevatedButtonTheme: ElevatedButtonThemeData(style: interactiveButtonStyle),
     filledButtonTheme: FilledButtonThemeData(style: interactiveButtonStyle),
     iconButtonTheme: IconButtonThemeData(style: interactiveButtonStyle),
@@ -170,20 +169,9 @@ ThemeData _buildSakuraThemeData({
       colors,
       componentTokens,
       formTokens,
-      const AppLayoutTokens.defaults(),
-      const AppMotion.defaults(),
       navigationTokens,
-      const AppOverlayTokens.defaults(),
-      const AppSpacing.defaults(),
-      const AppRadius.defaults(),
-      brightness == Brightness.dark
-          ? const AppToastTokens.dark()
-          : const AppToastTokens.defaults(),
-      const AppSidebarTokens.defaults(),
       shadows,
-      textScale,
-      textWeights,
-      textPalette,
+      appText,
     ],
   );
 }

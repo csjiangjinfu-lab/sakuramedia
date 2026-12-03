@@ -1,0 +1,149 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sakuramedia/app/providers/api_providers.dart';
+import 'package:sakuramedia/core/network/api_error_message.dart';
+import 'package:sakuramedia/features/moments/data/moment_collection_dto.dart';
+import 'package:sakuramedia/features/moments/providers/moment_collections_overview_provider.dart';
+import 'package:sakuramedia/features/moments/widgets/moment_collection_dialogs.dart';
+import 'package:sakuramedia/features/moments/widgets/moment_placeholders.dart';
+import 'package:sakuramedia/l10n/app_localizations.dart';
+import 'package:sakuramedia/routes/app_routes.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_confirm_dialog.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_toast.dart';
+import 'package:sakuramedia/features/shared/widgets/collections/collection_card.dart';
+import 'package:sakuramedia/features/shared/widgets/collections/collection_list_content.dart';
+
+class MomentCollectionsContent extends ConsumerStatefulWidget {
+  const MomentCollectionsContent({super.key, required this.isMobile});
+
+  final bool isMobile;
+
+  @override
+  ConsumerState<MomentCollectionsContent> createState() =>
+      _MomentCollectionsContentState();
+}
+
+class _MomentCollectionsContentState
+    extends ConsumerState<MomentCollectionsContent> {
+  Future<void> _refresh() {
+    return ref.read(momentCollectionsOverviewProvider.notifier).refresh();
+  }
+
+  Future<void> _open(
+    BuildContext context,
+    MomentCollectionDto collection,
+  ) async {
+    context.push(
+      AppPaths.momentCollectionDetail(collection.id, mobile: widget.isMobile),
+    );
+  }
+
+  Future<void> _edit(
+    BuildContext context, {
+    MomentCollectionDto? collection,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final result = await showMomentCollectionEditor(
+      context,
+      collection: collection,
+    );
+    if (!mounted || result == null) {
+      return;
+    }
+    final notifier = ref.read(momentCollectionsOverviewProvider.notifier);
+    if (collection == null) {
+      notifier.insertCollection(result);
+      showToast(l10n.momentCollectionCreatedToast, tone: AppToastTone.success);
+    } else {
+      notifier.replaceCollection(result);
+      showToast(l10n.commonSaved, tone: AppToastTone.success);
+    }
+  }
+
+  Future<void> _delete(
+    BuildContext context,
+    MomentCollectionDto collection,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final trimmedName = collection.name.trim();
+    final name = trimmedName.isEmpty
+        ? l10n.momentCollectionUnnamed
+        : '“$trimmedName”';
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: l10n.momentCollectionDeleteTitle,
+      message: l10n.momentCollectionDeleteMessage(name),
+      danger: true,
+      confirmLabel: l10n.commonDelete,
+    );
+    if (!mounted || !confirmed) {
+      return;
+    }
+    try {
+      await ref
+          .read(momentCollectionsApiProvider)
+          .deleteCollection(collectionId: collection.id);
+      ref
+          .read(momentCollectionsOverviewProvider.notifier)
+          .removeCollection(collection.id);
+      if (mounted) {
+        showToast(
+          l10n.momentCollectionDeletedToast,
+          tone: AppToastTone.success,
+        );
+      }
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showToast(
+        apiErrorMessage(
+          error,
+          fallback: l10n.momentErrorDeleteFailed,
+          l10n: l10n,
+        ),
+        tone: AppToastTone.error,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(momentCollectionMutationEventsProvider, (_, next) {
+      if (next.value != null) _refresh();
+    });
+
+    final l10n = AppLocalizations.of(context);
+    return CollectionListContent<MomentCollectionDto>(
+      mobile: widget.isMobile,
+      copy: CollectionListCopy(
+        title: l10n.momentCollectionSectionTitle,
+        searchHint: l10n.momentCollectionSearchHint,
+        createLabel: l10n.momentCollectionCreateTitle,
+        emptyMessage: widget.isMobile
+            ? l10n.momentCollectionEmptyMobile
+            : l10n.momentCollectionEmptyDesktop,
+        noMatchMessage: l10n.momentCollectionNoMatch,
+        loadErrorMessage: l10n.momentErrorCollectionLoadFailed,
+      ),
+      collections: ref.watch(momentCollectionsOverviewProvider),
+      onRefresh: _refresh,
+      placeholders: momentCollectionPlaceholders(
+        count: widget.isMobile ? 6 : 8,
+      ),
+      nameOf: (collection) => collection.name,
+      cardBuilder: (context, collection) => CollectionCard(
+        title: collection.name,
+        count: collection.pointCount,
+        countIcon: Icons.bookmarks_rounded,
+        coverUrl: collection.coverImage?.origin,
+        placeholderIcon: Icons.bookmarks_outlined,
+        onTap: () => _open(context, collection),
+        onEdit: () => _edit(context, collection: collection),
+        onDelete: () => _delete(context, collection),
+      ),
+      onCreate: (context) => _edit(context),
+    );
+  }
+}

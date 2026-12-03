@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sakuramedia/core/platform/haptic_feedback.dart';
-import 'package:sakuramedia/routes/app_route_spec.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/navigation/app_glass_tab_bar.dart';
 import 'package:sakuramedia/widgets/shell/mobile/mobile_system_overlay.dart';
+import 'package:sakuramedia/widgets/shell/shell_models.dart';
 
 class AppMobileShell extends StatelessWidget {
   const AppMobileShell({
@@ -68,10 +68,8 @@ class AppMobileShell extends StatelessWidget {
             drawerScrimColor: drawerScrimColor,
             drawerEdgeDragWidth: _resolveDrawerEdgeDragWidth(context),
             body: SafeArea(
-              key: const Key('mobile-shell-body-safe-area'),
               bottom: false,
               child: Padding(
-                key: const Key('mobile-shell-body-padding'),
                 padding: AppPageInsets.compactStandard,
                 child: child,
               ),
@@ -98,14 +96,11 @@ class AppMobileShell extends StatelessWidget {
   ) {
     final foreground = context.appTextPalette.primary;
     final secondary = context.appTextPalette.secondary;
-    final labelStyle = resolveAppTextStyle(
-      context,
-      size: AppTextSize.s10,
-      weight: AppTextWeight.medium,
-      tone: AppTextTone.secondary,
-    ).copyWith(fontFamily: resolveAppFontFamily(context));
+    final labelStyle = context.appText.micro.copyWith(
+      fontWeight: FontWeight.w500,
+      color: context.appTextPalette.secondary,
+    );
     return SafeArea(
-      key: const Key('mobile-shell-bottom-safe-area'),
       top: false,
       minimum: EdgeInsets.only(
         left: context.appSpacing.md,
@@ -113,7 +108,6 @@ class AppMobileShell extends StatelessWidget {
         bottom: context.appSpacing.xs,
       ),
       child: AppGlassTabBar(
-        key: const Key('mobile-bottom-navigation'),
         tabs: navItems
             .map(
               (item) => AppGlassTabItem(
@@ -122,7 +116,7 @@ class AppMobileShell extends StatelessWidget {
                 label: item.label,
               ),
             )
-            .toList(growable: false),
+            .toList(),
         selectedIndex: currentIndex,
         onTabSelected: (index) =>
             _handleDestinationTap(context, navItems, currentIndex, index),
@@ -131,14 +125,13 @@ class AppMobileShell extends StatelessWidget {
         horizontalPadding: 4,
         barBorderRadius: 28,
         iconSize: context.appComponentTokens.iconSizeXl,
-        labelFontSize: 10,
         selectedIconColor: foreground,
         unselectedIconColor: secondary,
         selectedLabelColor: foreground,
         unselectedLabelColor: secondary,
         selectedLabelStyle: labelStyle.copyWith(
           color: foreground,
-          fontWeight: context.appTextWeights.semibold,
+          fontWeight: FontWeight.w600,
         ),
         unselectedLabelStyle: labelStyle,
       ),
@@ -151,14 +144,12 @@ class AppMobileShell extends StatelessWidget {
     int currentIndex,
   ) {
     return SafeArea(
-      key: const Key('mobile-shell-bottom-safe-area'),
       top: false,
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: context.appColors.divider)),
         ),
         child: CupertinoTabBar(
-          key: const Key('mobile-bottom-navigation'),
           height: context.appComponentTokens.mobileBottomNavHeight,
           iconSize: context.appComponentTokens.iconSizeXl,
           backgroundColor: context.appColors.surfaceCard,
@@ -173,7 +164,7 @@ class AppMobileShell extends StatelessWidget {
                   label: item.label,
                 ),
               )
-              .toList(growable: false),
+              .toList(),
           onTap: (index) =>
               _handleDestinationTap(context, navItems, currentIndex, index),
         ),

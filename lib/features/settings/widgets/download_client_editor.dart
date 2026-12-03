@@ -1,0 +1,271 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuramedia/core/network/api_error_message.dart';
+import 'package:sakuramedia/features/settings/data/download_clients_api.dart';
+import 'package:sakuramedia/features/settings/data/media_libraries_api.dart';
+import 'package:sakuramedia/features/settings/data/media_provider_catalog_api.dart';
+import 'package:sakuramedia/features/settings/widgets/download_client_form.dart';
+import 'package:sakuramedia/features/settings/widgets/mobile_config_widgets.dart';
+import 'package:sakuramedia/features/settings/widgets/provider_config_form.dart';
+import 'package:sakuramedia/features/settings/providers/download_clients_provider.dart';
+import 'package:sakuramedia/app/providers/api_providers.dart';
+import 'package:sakuramedia/l10n/app_localizations.dart';
+import 'package:sakuramedia/theme.dart';
+import 'package:sakuramedia/widgets/base/actions/app_button.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_toast.dart';
+import 'package:sakuramedia/widgets/base/forms/form_submit_state.dart';
+import 'package:sakuramedia/widgets/base/overlays/app_modal_dismiss_controller.dart';
+
+Future<DownloadClientDto?> showDownloadClientEditor(
+  BuildContext context, {
+  required bool mobile,
+  required List<MediaLibraryDto> libraries,
+  required List<MediaProviderDto> providers,
+  DownloadClientDto? initialClient,
+}) {
+  return showSettingsEditorModal<DownloadClientDto>(
+    context,
+    mobile: mobile,
+    mobileHeightFactor: 0.9,
+    builder: (dismissController) => _DownloadClientEditor(
+      mobile: mobile,
+      libraries: libraries,
+      providers: providers,
+      initialClient: initialClient,
+      dismissController: dismissController,
+    ),
+  );
+}
+
+class _DownloadClientEditor extends ConsumerStatefulWidget {
+  const _DownloadClientEditor({
+    required this.mobile,
+    required this.libraries,
+    required this.providers,
+    this.initialClient,
+    this.dismissController,
+  });
+
+  final bool mobile;
+  final List<MediaLibraryDto> libraries;
+  final List<MediaProviderDto> providers;
+  final DownloadClientDto? initialClient;
+  final AppModalDismissController? dismissController;
+
+  @override
+  ConsumerState<_DownloadClientEditor> createState() =>
+      _DownloadClientEditorState();
+}
+
+class _DownloadClientEditorState extends ConsumerState<_DownloadClientEditor>
+    with FormSubmitState<_DownloadClientEditor> {
+  late final TextEditingController _nameController;
+  late ProviderConfigFormController _providerConfigController;
+  int? _selectedLibraryId;
+  bool _isTesting = false;
+  DownloadClientDiagnosticReportDto? _diagnosticReport;
+
+  bool get _isEditing => widget.initialClient != null;
+
+  @override
+  bool get usesMobileFormValidation => widget.mobile;
+
+  MediaProviderDto? _providerForLibrary(int? libraryId) {
+    if (libraryId == null) return null;
+    for (final item in widget.libraries) {
+      if (item.id == libraryId) {
+        return widget.providers.findByKey(item.providerKey);
+      }
+    }
+    return null;
+  }
+
+  ProviderConfigFormController _newConfigController(
+    int? libraryId,
+    Map<String, dynamic> initialConfig,
+  ) {
+    final fields =
+        _providerForLibrary(libraryId)?.downloadConfigFields ??
+        const <ProviderConfigFieldDto>[];
+    return ProviderConfigFormController(
+      fields: fields,
+      initialConfig: initialConfig,
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialClient;
+    _selectedLibraryId =
+        initial?.libraryId ??
+        (widget.libraries.isEmpty ? null : widget.libraries.first.id);
+    _nameController = TextEditingController(text: initial?.name ?? '');
+    _providerConfigController = _newConfigController(
+      _selectedLibraryId,
+      initial?.providerConfig ?? const <String, dynamic>{},
+    );
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _providerConfigController.dispose();
+    super.dispose();
+  }
+
+  void _selectLibrary(int? value) {
+    if (value == _selectedLibraryId) return;
+    final old = _providerConfigController;
+    final next = _newConfigController(value, const <String, dynamic>{});
+    setState(() {
+      _selectedLibraryId = value;
+      _providerConfigController = next;
+    });
+    old.dispose();
+  }
+
+  DownloadClientFormValue _formValue() {
+    return DownloadClientFormValue.fromControllers(
+      nameController: _nameController,
+      providerConfigController: _providerConfigController,
+      isEditing: _isEditing,
+      libraryId: _selectedLibraryId,
+      providerConfigAvailable:
+          _providerForLibrary(_selectedLibraryId)?.supportsDownloads ?? false,
+    );
+  }
+
+  Future<void> _submit() async {
+    if (isSubmitting || _isTesting) return;
+    if (!validateForm()) return;
+    final l10n = AppLocalizations.of(context);
+    final value = _formValue();
+    setSubmitting(true);
+    try {
+      final client = _isEditing
+          ? await ref
+                .read(downloadClientsProvider.notifier)
+                .updateClient(
+                  clientId: widget.initialClient!.id,
+                  payload: value.toUpdatePayload(),
+                )
+          : await ref
+                .read(downloadClientsProvider.notifier)
+                .create(value.toCreatePayload());
+      if (!mounted) return;
+      showToast(
+        _isEditing ? l10n.downloaderUpdated : l10n.downloaderCreated,
+        tone: AppToastTone.success,
+      );
+      Navigator.of(context).pop(client);
+    } catch (error) {
+      if (!mounted) return;
+      setSubmitting(false);
+      showToast(
+        apiErrorMessage(
+          error,
+          fallback: _isEditing
+              ? l10n.downloaderUpdateFailed
+              : l10n.downloaderCreateFailed,
+          l10n: l10n,
+        ),
+        tone: AppToastTone.error,
+      );
+    }
+  }
+
+  Future<void> _testClient() async {
+    if (isSubmitting || _isTesting) return;
+    if (!validateForm()) return;
+    final l10n = AppLocalizations.of(context);
+    final value = _formValue();
+    final libraryId = value.libraryId;
+    if (libraryId == null) return;
+    setState(() {
+      _isTesting = true;
+      _diagnosticReport = null;
+    });
+    try {
+      final report = await ref
+          .read(downloadClientsApiProvider)
+          .testClient(
+            DownloadClientTestPayload(
+              libraryId: libraryId,
+              providerConfig: value.providerConfig,
+              clientId: widget.initialClient?.id,
+            ),
+          );
+      if (!mounted) return;
+      setState(() => _diagnosticReport = report);
+    } catch (error) {
+      if (mounted) {
+        showToast(
+          apiErrorMessage(
+            error,
+            fallback: l10n.downloaderTestFailed,
+            l10n: l10n,
+          ),
+          tone: AppToastTone.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isTesting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final testButton = AppButton(
+      label: l10n.downloaderTestConfig,
+      icon: const Icon(Icons.rule_rounded),
+      size: widget.mobile ? AppButtonSize.medium : AppButtonSize.small,
+      isLoading: _isTesting,
+      onPressed: isSubmitting || _isTesting ? null : _testClient,
+    );
+    return SettingsEditorFormSheet(
+      mobile: widget.mobile,
+      formKey: formKey,
+      title: _isEditing ? l10n.downloaderEditTitle : l10n.downloaderAdd,
+      isSubmitting: isSubmitting,
+      submitDisabled: _isTesting,
+      dismissController: widget.dismissController,
+      onSubmit: _submit,
+      desktopExtraAction: testButton,
+      body: widget.mobile
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildFields(context),
+                SizedBox(height: context.appSpacing.lg),
+                testButton,
+              ],
+            )
+          : _buildFields(context),
+    );
+  }
+
+  Widget _buildFields(BuildContext context) {
+    final spacing = context.appSpacing;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DownloadClientFormFields(
+          nameController: _nameController,
+          libraries: widget.libraries,
+          selectedLibraryId: _selectedLibraryId,
+          onLibraryChanged: _selectLibrary,
+          providerConfigController: _providerConfigController,
+          isEditing: _isEditing,
+          enabled: !isSubmitting && !_isTesting,
+          autovalidateMode: autovalidateMode,
+        ),
+        if (_diagnosticReport != null) ...[
+          SizedBox(height: spacing.lg),
+          DownloadClientDiagnosticResultView(report: _diagnosticReport!),
+        ],
+      ],
+    );
+  }
+}

@@ -1,15 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:sakuramedia/app/providers/app_shell_providers.dart';
-import 'package:sakuramedia/features/search/presentation/widgets/top_bar_search_actions.dart';
-import 'package:sakuramedia/routes/desktop_top_bar_config.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/navigation/app_back_guard.dart';
 import 'package:sakuramedia/widgets/base/navigation/app_back_button.dart';
 import 'package:sakuramedia/widgets/shell/desktop/desktop_chrome_policy.dart';
 import 'package:sakuramedia/widgets/shell/desktop/app_sidebar_toggle_button.dart';
 import 'package:sakuramedia/widgets/shell/desktop/top_bar_refresh_button.dart';
+import 'package:sakuramedia/widgets/shell/shell_models.dart';
 import 'package:sakuramedia/widgets/shell/window/app_window_drag_area.dart';
 import 'package:sakuramedia/widgets/shell/window/app_windows_caption.dart';
 
@@ -23,25 +20,28 @@ import 'package:sakuramedia/widgets/shell/window/app_windows_caption.dart';
 /// 不在这里渲染；收起态顶栏前导留白让出按钮占位，保证标题/返回按钮
 /// 排在按钮右侧。
 ///
-/// 搜索框固定显示在刷新按钮左侧，不再提供折叠按钮。只有概览的透明顶栏
-/// 使用玻璃搜索框，其它仍为实色背景的页面继续使用标准搜索框。
-class AppTopBar extends ConsumerWidget {
+/// 业务快捷操作（如搜索框）通过 [trailingActions] 由路由层注入，
+/// 排在刷新按钮左侧。
+class AppTopBar extends StatelessWidget {
   const AppTopBar({
     super.key,
     required this.currentPath,
     required this.config,
     this.shellNavigatorKey,
+    this.isSidebarCollapsed = false,
     this.onRefresh,
     this.isRefreshing = false,
     this.overlay = false,
     this.translucent = false,
     this.contentLeadingInset = AppPageInsets.desktop,
     this.hideActions = false,
+    this.trailingActions,
   });
 
   final String currentPath;
   final DesktopTopBarConfig config;
   final GlobalKey<NavigatorState>? shellNavigatorKey;
+  final bool isSidebarCollapsed;
   final VoidCallback? onRefresh;
   final bool isRefreshing;
 
@@ -57,9 +57,11 @@ class AppTopBar extends ConsumerWidget {
   /// 隐藏搜索/刷新动作（详情页用不到，快捷键刷新不受影响）。
   final bool hideActions;
 
+  /// 顶栏右侧业务操作插槽（位于刷新按钮左侧）。
+  final Widget? trailingActions;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isSidebarCollapsed = ref.watch(appShellSidebarCollapsedProvider);
+  Widget build(BuildContext context) {
     // 收起态前导留白让出壳层固定的收起/展开按钮占位；与侧栏宽度
     // 用同款 180ms 线性动画，标题随之平滑滑动而不是跳变。
     final collapsedLeading =
@@ -88,7 +90,6 @@ class AppTopBar extends ConsumerWidget {
       child: Column(
         children: [
           SizedBox(
-            key: const Key('topbar-header'),
             height: context.appComponentTokens.desktopTitleBarHeight,
             child: overlay
                 ? _buildOverlayHeader(
@@ -115,8 +116,6 @@ class AppTopBar extends ConsumerWidget {
     final spacing = context.appSpacing;
     final leftInset = contentLeadingInset;
     const rightInset = AppPageInsets.desktop;
-    final backButtonSlotWidth = config.isBackEnabled ? 40.0 : 0.0;
-    final titleLeadingGap = config.isBackEnabled ? spacing.sm : 0.0;
 
     return Row(
       children: [
@@ -124,32 +123,23 @@ class AppTopBar extends ConsumerWidget {
           duration: const Duration(milliseconds: 180),
           width: isSidebarCollapsed ? collapsedLeading : leftInset,
         ),
-        if (config.isBackEnabled)
+        if (config.isBackEnabled) ...[
           SizedBox(
-            width: backButtonSlotWidth,
+            width: 40.0,
             child: Center(
               child: AppBackButton(
-                key: const Key('topbar-back-button'),
                 variant: AppBackButtonVariant.glass,
                 onPressed: () => _handleBack(context),
               ),
             ),
           ),
-        if (titleLeadingGap > 0) SizedBox(width: titleLeadingGap),
+          SizedBox(width: spacing.sm),
+        ],
         Expanded(
           child: AppWindowDragArea(
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(
-                config.title,
-                key: const Key('app-topbar-title'),
-                style: resolveAppTextStyle(
-                  context,
-                  size: AppTextSize.s14,
-                  weight: AppTextWeight.semibold,
-                  tone: AppTextTone.primary,
-                ),
-              ),
+              child: Text(config.title, style: context.appText.bodyBold),
             ),
           ),
         ),
@@ -179,7 +169,6 @@ class AppTopBar extends ConsumerWidget {
             width: 40.0,
             child: Center(
               child: AppBackButton(
-                key: const Key('topbar-back-button'),
                 variant: AppBackButtonVariant.glass,
                 onPressed: () => _handleBack(context),
               ),
@@ -229,9 +218,9 @@ class AppTopBar extends ConsumerWidget {
       return const <Widget>[];
     }
     return <Widget>[
-      TopBarSearchActions(currentPath: currentPath, glass: glass),
+      ?trailingActions,
       if (onRefresh case final refresh?) ...[
-        SizedBox(width: context.appSpacing.xs),
+        if (trailingActions != null) SizedBox(width: context.appSpacing.xs),
         TopBarRefreshButton(
           onPressed: refresh,
           isRefreshing: isRefreshing,

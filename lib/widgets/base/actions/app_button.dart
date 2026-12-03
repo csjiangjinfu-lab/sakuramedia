@@ -14,7 +14,6 @@ class AppButton extends StatelessWidget {
     this.onPressed,
     this.icon,
     this.trailingIcon,
-    this.labelKey,
     this.variant = AppButtonVariant.secondary,
     this.size = AppButtonSize.medium,
     this.isLoading = false,
@@ -30,7 +29,6 @@ class AppButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Widget? icon;
   final Widget? trailingIcon;
-  final Key? labelKey;
   final AppButtonVariant variant;
   final AppButtonSize size;
   final bool isLoading;
@@ -58,7 +56,7 @@ class AppButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final theme = Theme.of(context);
-    final (height, horizontalPadding, gap, iconSize, textSize) =
+    final (height, horizontalPadding, gap, iconSize, textStyle) =
         resolveAppButtonContentMetrics(context, size._contentSize);
     final isSecondarySelected =
         variant == AppButtonVariant.secondary && isSelected;
@@ -101,11 +99,10 @@ class AppButton extends StatelessWidget {
     };
     final foregroundColor = variant == AppButtonVariant.primary
         ? theme.colorScheme.onPrimary
-        : resolveAppTextToneColor(context, tone);
+        : context.appTextPalette.colorFor(tone);
     final disabledForeground =
         disabledForegroundColor ??
-        resolveAppTextToneColor(
-          context,
+        context.appTextPalette.colorFor(
           variant == AppButtonVariant.danger
               ? AppTextTone.error
               : theme.brightness == Brightness.dark
@@ -115,12 +112,11 @@ class AppButton extends StatelessWidget {
     final effectiveForeground = _usesActiveStyle
         ? foregroundColor
         : disabledForeground;
-    final labelStyle = resolveAppTextStyle(context, size: textSize, tone: tone)
-        .copyWith(
-          color: effectiveForeground,
-          height: 1,
-          leadingDistribution: TextLeadingDistribution.even,
-        );
+    final labelStyle = textStyle.copyWith(
+      color: effectiveForeground,
+      height: 1,
+      leadingDistribution: TextLeadingDistribution.even,
+    );
 
     return Opacity(
       opacity: _usesActiveStyle ? 1 : disabledOpacity,
@@ -146,7 +142,6 @@ class AppButton extends StatelessWidget {
             heightFactor: 1,
             child: buildAppButtonContent(
               label: label,
-              labelKey: labelKey,
               labelStyle: labelStyle,
               icon: icon,
               trailingIcon: trailingIcon,
