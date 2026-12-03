@@ -323,24 +323,10 @@ class _ClipJobsContentState extends ConsumerState<ClipJobsContent> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            detail,
-            style: resolveAppTextStyle(
-              context,
-              size: AppTextSize.s12,
-              tone: AppTextTone.secondary,
-            ),
-          ),
+          Text(detail, style: context.appText.caption),
           if (reason.isNotEmpty) ...<Widget>[
             SizedBox(height: spacing.xs),
-            Text(
-              reason,
-              style: resolveAppTextStyle(
-                context,
-                size: AppTextSize.s12,
-                tone: AppTextTone.error,
-              ),
-            ),
+            Text(reason, style: context.appText.captionError),
           ],
           SizedBox(height: spacing.sm),
           Row(
