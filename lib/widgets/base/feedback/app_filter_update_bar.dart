@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:sakuramedia/features/shared/presentation/providers/paged_async_notifier.dart';
+import 'package:sakuramedia/core/network/filter_update_state.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/actions/app_text_button.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_error_state.dart';
@@ -28,12 +28,10 @@ class AppFilterUpdateBar extends StatelessWidget {
 
     if (state.hasFailed && !hasPreviousItems) {
       return AppErrorState(
-        key: const Key('app-filter-update-empty-error'),
         icon: Icons.sync_problem_rounded,
         title: l10n.baseFilterUpdateFailedTitle,
         message: state.errorMessage ?? l10n.baseFilterUpdateFailedMessage,
         onRetry: onRetry,
-        retryKey: const Key('app-filter-update-empty-retry'),
         variant: AppStatePanelVariant.section,
       );
     }
@@ -41,7 +39,6 @@ class AppFilterUpdateBar extends StatelessWidget {
     final spacing = context.appSpacing;
     final detail = state.errorMessage?.trim();
     return Container(
-      key: const Key('app-filter-update-error'),
       margin: EdgeInsets.only(top: spacing.xs),
       padding: EdgeInsets.symmetric(
         horizontal: spacing.md,
@@ -57,7 +54,7 @@ class AppFilterUpdateBar extends StatelessWidget {
           Icon(
             Icons.sync_problem_rounded,
             size: context.appComponentTokens.iconSizeXs,
-            color: resolveAppTextToneColor(context, AppTextTone.error),
+            color: context.appTextPalette.colorFor(AppTextTone.error),
           ),
           SizedBox(width: spacing.sm),
           Expanded(
@@ -67,24 +64,15 @@ class AppFilterUpdateBar extends StatelessWidget {
               children: [
                 Text(
                   l10n.baseFilterUpdateStale,
-                  style: resolveAppTextStyle(
-                    context,
-                    size: AppTextSize.s12,
-                    tone: AppTextTone.error,
-                  ),
+                  style: context.appText.captionError,
                 ),
                 if (detail != null && detail.isNotEmpty) ...[
                   SizedBox(height: spacing.xs),
                   Text(
                     detail,
-                    key: const Key('app-filter-update-error-detail'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: resolveAppTextStyle(
-                      context,
-                      size: AppTextSize.s12,
-                      tone: AppTextTone.secondary,
-                    ),
+                    style: context.appText.caption,
                   ),
                 ],
               ],
@@ -92,7 +80,6 @@ class AppFilterUpdateBar extends StatelessWidget {
           ),
           if (onRetry != null)
             AppTextButton(
-              key: const Key('app-filter-update-retry'),
               label: l10n.commonRetry,
               size: AppTextButtonSize.xSmall,
               onPressed: onRetry,

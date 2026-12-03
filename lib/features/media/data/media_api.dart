@@ -1,15 +1,11 @@
 import 'package:sakuramedia/core/json/json_parse.dart';
 import 'package:sakuramedia/core/network/api_client.dart';
 import 'package:sakuramedia/core/network/paginated_response_dto.dart';
-import 'package:sakuramedia/features/media/data/duplicate_media_group_dto.dart';
-import 'package:sakuramedia/features/media/data/invalid_media_dto.dart';
 import 'package:sakuramedia/features/media/data/media_list_item_dto.dart';
 import 'package:sakuramedia/features/media/data/media_point_dto.dart';
-import 'package:sakuramedia/features/media/data/media_point_list_item_dto.dart';
 import 'package:sakuramedia/features/media/data/media_transfer_dto.dart';
-import 'package:sakuramedia/features/media/data/multi_version_movie_dto.dart';
-import 'package:sakuramedia/features/movies/data/dto/detail/movie_detail_dto.dart';
-import 'package:sakuramedia/features/movies/data/dto/thumbnails/movie_media_thumbnail_dto.dart';
+import 'package:sakuramedia/features/movies/data/movie_detail_dto.dart';
+import 'package:sakuramedia/features/movies/data/movie_subtitle_dto.dart';
 
 class MediaApi {
   const MediaApi({required ApiClient apiClient}) : _apiClient = apiClient;
@@ -117,16 +113,14 @@ class MediaApi {
 
   Future<List<MediaPointDto>> getMediaPoints({required int mediaId}) async {
     final response = await _apiClient.getList('/media/$mediaId/points');
-    return response.map(MediaPointDto.fromJson).toList(growable: false);
+    return response.map(MediaPointDto.fromJson).toList();
   }
 
   Future<List<MovieMediaThumbnailDto>> getMediaThumbnails({
     required int mediaId,
   }) async {
     final response = await _apiClient.getList('/media/$mediaId/thumbnails');
-    return response
-        .map(MovieMediaThumbnailDto.fromJson)
-        .toList(growable: false);
+    return response.map(MovieMediaThumbnailDto.fromJson).toList();
   }
 
   Future<MovieMediaProgressDto> updateMediaProgress({
@@ -261,6 +255,6 @@ class MediaApi {
     final response = await _apiClient.getList(
       '/media-transfers/$taskRunId/files',
     );
-    return response.map(MediaTransferFileDto.fromJson).toList(growable: false);
+    return response.map(MediaTransferFileDto.fromJson).toList();
   }
 }

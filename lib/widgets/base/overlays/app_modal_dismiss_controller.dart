@@ -5,15 +5,23 @@ import 'package:sakuramedia/widgets/base/l10n/app_l10n.dart';
 /// 控制弹层是否允许被返回、遮罩、下拉手势关闭。
 class AppModalDismissController extends ChangeNotifier {
   bool _locked = false;
+  bool _isDisposed = false;
 
   bool get locked => _locked;
+  bool get isDisposed => _isDisposed;
 
   void setLocked(bool locked) {
-    if (_locked == locked) {
+    if (_isDisposed || _locked == locked) {
       return;
     }
     _locked = locked;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
   }
 }
 
@@ -25,12 +33,10 @@ class AppModalDismissScope extends StatelessWidget {
     super.key,
     required this.controller,
     required this.child,
-    this.onBlocked,
   });
 
   final AppModalDismissController controller;
   final Widget child;
-  final VoidCallback? onBlocked;
 
   static AppModalDismissController? maybeOf(BuildContext context) {
     return context
@@ -52,11 +58,6 @@ class AppModalDismissScope extends StatelessWidget {
             canPop: !controller.locked,
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) {
-                return;
-              }
-              final blocked = onBlocked;
-              if (blocked != null) {
-                blocked();
                 return;
               }
               showToast(

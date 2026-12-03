@@ -3,7 +3,6 @@ import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/actions/app_button.dart';
 import 'package:sakuramedia/widgets/base/l10n/app_l10n.dart';
 import 'package:sakuramedia/widgets/base/overlays/app_dialog.dart';
-import 'package:sakuramedia/widgets/base/overlays/app_desktop_dialog.dart';
 
 /// 批量任务执行结果：成功与失败的原始条目清单，供调用方按结果就地更新列表。
 class BatchRunResult<T> {
@@ -112,12 +111,7 @@ class _BatchProgressDialogState<T> extends State<_BatchProgressDialog<T>> {
           children: [
             Text(
               _done ? l10n.baseBatchCompleted : widget.title,
-              style: resolveAppTextStyle(
-                context,
-                size: AppTextSize.s16,
-                weight: AppTextWeight.semibold,
-                tone: AppTextTone.primary,
-              ),
+              style: context.appText.subtitle,
             ),
             SizedBox(height: spacing.md),
             ClipRRect(
@@ -133,21 +127,15 @@ class _BatchProgressDialogState<T> extends State<_BatchProgressDialog<T>> {
               _done
                   ? l10n.baseBatchSummary(_succeeded.length, _failed.length)
                   : l10n.baseBatchProgress(_current, _total),
-              style: resolveAppTextStyle(
-                context,
-                size: AppTextSize.s12,
-                weight: AppTextWeight.regular,
-                tone: _done && _failed.isNotEmpty
-                    ? AppTextTone.error
-                    : AppTextTone.secondary,
-              ),
+              style: _done && _failed.isNotEmpty
+                  ? context.appText.captionError
+                  : context.appText.caption,
             ),
             if (_done) ...[
               SizedBox(height: spacing.lg),
               Align(
                 alignment: Alignment.centerRight,
                 child: AppButton(
-                  key: const Key('batch-progress-close-button'),
                   label: l10n.baseClose,
                   size: AppButtonSize.small,
                   onPressed: () => Navigator.of(context).pop(

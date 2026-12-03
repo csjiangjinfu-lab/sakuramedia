@@ -4,10 +4,8 @@ import 'package:dio/dio.dart';
 import 'package:http_parser/http_parser.dart';
 import 'package:sakuramedia/core/network/api_client.dart';
 import 'package:sakuramedia/core/network/paginated_response_dto.dart';
-import 'package:sakuramedia/features/downloads/data/download_candidate_dto.dart';
-import 'package:sakuramedia/features/downloads/data/download_request_dto.dart';
-import 'package:sakuramedia/features/downloads/data/download_task_file_dto.dart';
-import 'package:sakuramedia/features/shared/data/batch_limits.dart';
+import 'package:sakuramedia/features/downloads/data/download_dto.dart';
+import 'package:sakuramedia/features/shared/data/batch_operation_dto.dart';
 
 class DownloadsApi {
   const DownloadsApi({required ApiClient apiClient}) : _apiClient = apiClient;
@@ -33,7 +31,7 @@ class DownloadsApi {
       '/download-candidates',
       queryParameters: queryParameters,
     );
-    return response.map(DownloadCandidateDto.fromJson).toList(growable: false);
+    return response.map(DownloadCandidateDto.fromJson).toList();
   }
 
   Future<DownloadRequestResponseDto> createDownloadRequest({
@@ -136,7 +134,7 @@ class DownloadsApi {
       queryParameters: <String, dynamic>{
         'page': page,
         'page_size': pageSize,
-        if (clientId != null) 'client_id': clientId,
+        'client_id': ?clientId,
         if (movieNumber != null && movieNumber.trim().isNotEmpty)
           'movie_number': movieNumber,
         if (states != null && states.isNotEmpty) 'state': states,
@@ -167,7 +165,7 @@ class DownloadsApi {
   /// 列出下载任务源内的文件；仅已完成任务可用，后端从 provider 实时扫描。
   Future<List<DownloadTaskFileDto>> getDownloadTaskFiles(int taskId) async {
     final response = await _apiClient.getList('/download-tasks/$taskId/files');
-    return response.map(DownloadTaskFileDto.fromJson).toList(growable: false);
+    return response.map(DownloadTaskFileDto.fromJson).toList();
   }
 
   /// 重新触发该下载任务的导入；受理后由后台导入队列执行。

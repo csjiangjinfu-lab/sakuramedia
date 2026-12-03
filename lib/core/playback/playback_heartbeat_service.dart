@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sakuramedia/features/clips/data/api/clips_api.dart';
-import 'package:sakuramedia/features/clips/presentation/providers/clips_api_provider.dart';
+import 'package:sakuramedia/app/providers/api_providers.dart';
+import 'package:sakuramedia/features/clips/data/clips_api.dart';
 
 /// 播放期间每 15s 上报一次「这个媒体正在播」。
 ///

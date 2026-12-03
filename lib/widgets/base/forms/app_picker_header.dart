@@ -19,61 +19,30 @@ class AppPickerHeader extends StatelessWidget {
     this.title,
     this.description,
     this.searchController,
-    this.searchFieldKey,
     this.searchHintText,
     this.onSearchChanged,
-    this.clearSearchKey,
     this.chips = const <Widget>[],
     this.onDone,
-    this.doneKey,
   });
 
   final String? title;
   final String? description;
 
   final TextEditingController? searchController;
-  final Key? searchFieldKey;
   final String? searchHintText;
   final ValueChanged<String>? onSearchChanged;
-  final Key? clearSearchKey;
 
   /// 筛选 chips（`AppPickerIosChip`），横向可滚动。
   final List<Widget> chips;
 
   final VoidCallback? onDone;
-  final Key? doneKey;
 
   @override
   Widget build(BuildContext context) {
     final l10n = appL10n(context);
     final spacing = context.appSpacing;
     final accent = Theme.of(context).colorScheme.primary;
-    final fontFamily = resolveAppFontFamily(context);
-    final effectiveSearchController = searchController;
     final hasNavRow = title != null || onDone != null;
-    Widget navAction({
-      required String label,
-      required VoidCallback? onPressed,
-      Key? key,
-    }) {
-      return cupertino.CupertinoButton(
-        key: key,
-        minimumSize: const Size(64, 44),
-        padding: EdgeInsets.symmetric(horizontal: spacing.xs),
-        foregroundColor: accent,
-        onPressed: onPressed,
-        child: Text(
-          label,
-          maxLines: 1,
-          style: resolveAppTextStyle(
-            context,
-            size: AppTextSize.s16,
-            weight: AppTextWeight.medium,
-            tone: AppTextTone.primary,
-          ).copyWith(fontFamily: fontFamily, color: accent),
-        ),
-      );
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -94,21 +63,24 @@ class AppPickerHeader extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: resolveAppTextStyle(
-                        context,
-                        size: AppTextSize.s16,
-                        weight: AppTextWeight.semibold,
-                        tone: AppTextTone.primary,
-                      ).copyWith(fontFamily: fontFamily),
+                      style: context.appText.subtitle,
                     ),
                   ),
                 if (onDone != null)
                   Align(
                     alignment: Alignment.centerRight,
-                    child: navAction(
-                      key: doneKey,
-                      label: l10n.commonDone,
+                    child: cupertino.CupertinoButton(
+                      minimumSize: const Size(64, 44),
+                      padding: EdgeInsets.symmetric(horizontal: spacing.xs),
+                      foregroundColor: accent,
                       onPressed: onDone,
+                      child: Text(
+                        l10n.commonDone,
+                        maxLines: 1,
+                        style: context.appText.subtitleMid.copyWith(
+                          color: accent,
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -120,30 +92,21 @@ class AppPickerHeader extends StatelessWidget {
             description!,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: resolveAppTextStyle(
-              context,
-              size: AppTextSize.s12,
-              weight: AppTextWeight.regular,
-              tone: AppTextTone.muted,
-            ).copyWith(fontFamily: fontFamily),
+            style: context.appText.captionMuted,
           ),
         ],
-        if (effectiveSearchController != null) ...[
+        if (searchController != null) ...[
           if (hasNavRow ||
               (description != null && description!.trim().isNotEmpty))
             SizedBox(height: spacing.md),
           AppGlassSearchField(
-            fieldKey: searchFieldKey,
-            clearKey: clearSearchKey,
-            controller: effectiveSearchController,
+            controller: searchController!,
             hintText: searchHintText ?? l10n.baseSearchHint,
             onChanged: onSearchChanged,
           ),
         ],
         if (chips.isNotEmpty) ...[
-          SizedBox(
-            height: effectiveSearchController == null ? spacing.sm : spacing.md,
-          ),
+          SizedBox(height: searchController == null ? spacing.sm : spacing.md),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(

@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:sakuramedia/features/shared/presentation/providers/paged_async_notifier.dart';
+import 'package:sakuramedia/core/network/filter_update_state.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_filter_update_bar.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_inline_spinner.dart';
 import 'package:sakuramedia/widgets/base/l10n/app_l10n.dart';
-import 'package:sakuramedia/widgets/base/layout/glass/app_glass_backend.dart';
+import 'package:sakuramedia/widgets/base/layout/surface/app_surface.dart';
 
 /// 桌面列表的玻璃控制条骨架。
 ///
@@ -72,11 +72,7 @@ class AppGlassHeaderGroup extends StatelessWidget {
     if (children.isEmpty) {
       return const SizedBox.shrink();
     }
-    return AppGlassButtonGroupBackend(
-      borderRadius: radius,
-      showDividers: false,
-      children: children,
-    );
+    return AppSurfaceButtonGroup(borderRadius: radius, children: children);
   }
 }
 
@@ -107,13 +103,10 @@ class AppGlassHeaderButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.appSpacing;
     final componentTokens = context.appComponentTokens;
-    final bodyStyle = resolveAppTextStyle(
-      context,
-      size: AppTextSize.s12,
-      weight: AppTextWeight.medium,
-      tone: AppTextTone.primary,
-    ).copyWith(color: foregroundColor);
-    final button = AppGlassCustomButtonBackend(
+    final bodyStyle = context.appText.captionMid.copyWith(
+      color: foregroundColor ?? context.appTextPalette.primary,
+    );
+    final button = AppSurfaceButton(
       onTap: () {
         if (isLoading) return;
         onTap();
@@ -121,7 +114,7 @@ class AppGlassHeaderButton extends StatelessWidget {
       enabled: enabled && !isLoading,
       height: AppGlassHeaderGroup.height,
       borderRadius: AppGlassHeaderGroup.radius,
-      style: AppGlassButtonStyle.transparent,
+      filled: false,
       stretch: 0.15,
       label: label,
       child: AppGlassGroupContent(
@@ -183,11 +176,9 @@ class AppGlassHeaderText extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: resolveAppTextStyle(
-            context,
-            size: AppTextSize.s12,
-            weight: AppTextWeight.medium,
-            tone: AppTextTone.primary,
+          style: context.appText.caption.copyWith(
+            fontWeight: FontWeight.w500,
+            color: context.appTextPalette.primary,
           ),
         ),
       ),
@@ -201,14 +192,12 @@ class AppGlassFilterGroup extends StatelessWidget {
     super.key,
     required this.label,
     required this.onTap,
-    this.buttonKey,
     this.tooltip,
     this.info = const <Widget>[],
   });
 
   final String label;
   final VoidCallback onTap;
-  final Key? buttonKey;
   final String? tooltip;
   final List<Widget> info;
 
@@ -217,7 +206,6 @@ class AppGlassFilterGroup extends StatelessWidget {
     return AppGlassHeaderGroup(
       children: [
         AppGlassHeaderButton(
-          key: buttonKey,
           icon: Icons.tune_rounded,
           label: label,
           trailingIcon: Icons.expand_more_rounded,
@@ -235,7 +223,6 @@ class AppGlassSelectionAction {
   const AppGlassSelectionAction({
     required this.label,
     required this.onTap,
-    this.key,
     this.icon = Icons.check_circle_outline,
     this.foregroundColor,
     this.isLoading = false,
@@ -243,7 +230,6 @@ class AppGlassSelectionAction {
 
   final String label;
   final VoidCallback? onTap;
-  final Key? key;
   final IconData icon;
   final Color? foregroundColor;
   final bool isLoading;
@@ -258,9 +244,6 @@ class AppGlassSelectionHeader extends StatelessWidget {
     required this.onExitSelection,
     required this.onToggleAll,
     required this.actions,
-    this.countKey,
-    this.selectAllKey,
-    this.exitKey,
   });
 
   final String selectionLabel;
@@ -268,9 +251,6 @@ class AppGlassSelectionHeader extends StatelessWidget {
   final VoidCallback? onExitSelection;
   final VoidCallback? onToggleAll;
   final List<AppGlassSelectionAction> actions;
-  final Key? countKey;
-  final Key? selectAllKey;
-  final Key? exitKey;
 
   @override
   Widget build(BuildContext context) {
@@ -281,20 +261,18 @@ class AppGlassSelectionHeader extends StatelessWidget {
         AppGlassHeaderGroup(
           children: <Widget>[
             AppGlassHeaderButton(
-              key: exitKey,
               icon: Icons.close_rounded,
               label: l10n.commonCancel,
               onTap: onExitSelection ?? () {},
               enabled: onExitSelection != null,
             ),
-            AppGlassHeaderText(key: countKey, label: selectionLabel),
+            AppGlassHeaderText(label: selectionLabel),
           ],
         ),
         const Spacer(),
         AppGlassHeaderGroup(
           children: <Widget>[
             AppGlassHeaderButton(
-              key: selectAllKey,
               icon: Icons.select_all_rounded,
               label: selectAllLabel,
               onTap: onToggleAll ?? () {},
@@ -302,7 +280,6 @@ class AppGlassSelectionHeader extends StatelessWidget {
             ),
             for (final action in actions)
               AppGlassHeaderButton(
-                key: action.key,
                 icon: action.icon,
                 label: action.label,
                 onTap: action.onTap ?? () {},

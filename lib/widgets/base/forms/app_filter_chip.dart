@@ -21,7 +21,6 @@ class AppFilterChip extends StatelessWidget {
     this.enabled = true,
     this.trailing,
     this.semanticLabel,
-    this.labelKey,
     this.maxWidth,
     this.selectionStyle = AppFilterChipSelectionStyle.neutral,
   });
@@ -32,7 +31,6 @@ class AppFilterChip extends StatelessWidget {
   final bool enabled;
   final Widget? trailing;
   final String? semanticLabel;
-  final Key? labelKey;
   final double? maxWidth;
   final AppFilterChipSelectionStyle selectionStyle;
 
@@ -47,7 +45,7 @@ class AppFilterChip extends StatelessWidget {
     final tone = useAccent
         ? AppTextTone.accent
         : (selected ? AppTextTone.primary : AppTextTone.secondary);
-    final foreground = resolveAppTextToneColor(context, tone);
+    final foreground = context.appTextPalette.colorFor(tone);
     final interactive = enabled && onPressed != null;
     final backgroundColor = selected
         ? (useAccent
@@ -85,18 +83,14 @@ class AppFilterChip extends StatelessWidget {
         children: [
           Flexible(
             child: Text(
-              key: labelKey,
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: resolveAppTextStyle(
-                context,
-                size: AppTextSize.s12,
-                weight: selected
-                    ? AppTextWeight.semibold
-                    : AppTextWeight.regular,
-                tone: tone,
-              ),
+              style:
+                  (selected
+                          ? context.appText.captionStrong
+                          : context.appText.caption)
+                      .copyWith(color: context.appTextPalette.colorFor(tone)),
             ),
           ),
           if (trailing != null) ...[

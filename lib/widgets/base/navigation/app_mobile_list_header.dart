@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:sakuramedia/features/shared/presentation/providers/paged_async_notifier.dart';
+import 'package:sakuramedia/core/network/filter_update_state.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/actions/app_glass_icon_button.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_filter_update_bar.dart';
@@ -19,11 +19,7 @@ class AppMobilePageTitle extends StatelessWidget {
         title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: resolveAppTextStyle(
-          context,
-          size: AppTextSize.s32,
-          weight: AppTextWeight.semibold,
-          tone: AppTextTone.primary,
+        style: context.appText.displayLarge.copyWith(
           height: 1.05,
           letterSpacing: -0.4,
         ),
@@ -39,54 +35,43 @@ class AppMobileHeaderText extends StatelessWidget {
     this.title,
     this.countLabel,
     this.secondaryLabel,
-    this.secondaryKey,
   });
 
   final String? title;
   final String? countLabel;
   final String? secondaryLabel;
-  final Key? secondaryKey;
 
   @override
   Widget build(BuildContext context) {
-    final resolvedTitle = title?.trim() ?? '';
-    final resolvedCount = countLabel?.trim() ?? '';
-    final resolvedSecondary = secondaryLabel?.trim() ?? '';
-    if (resolvedTitle.isEmpty &&
-        resolvedCount.isEmpty &&
-        resolvedSecondary.isEmpty) {
+    final title = this.title;
+    final countLabel = this.countLabel;
+    final secondaryLabel = this.secondaryLabel;
+    final hasTitle = title != null && title.isNotEmpty;
+    final hasCount = countLabel != null && countLabel.isNotEmpty;
+    final hasSecondary = secondaryLabel != null && secondaryLabel.isNotEmpty;
+    if (!hasTitle && !hasCount && !hasSecondary) {
       return const SizedBox.shrink();
     }
 
-    final titleStyle = resolveAppTextStyle(
-      context,
-      size: AppTextSize.s18,
-      weight: AppTextWeight.semibold,
-      tone: AppTextTone.primary,
-    );
-    final metaStyle = resolveAppTextStyle(
-      context,
-      size: AppTextSize.s12,
-      weight: AppTextWeight.regular,
-      tone: AppTextTone.muted,
-    );
+    final titleStyle = context.appText.title;
+    final metaStyle = context.appText.captionMuted;
     final primary = Row(
       children: <Widget>[
-        if (resolvedTitle.isNotEmpty)
+        if (hasTitle)
           Flexible(
             child: Text(
-              resolvedTitle,
+              title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: titleStyle,
             ),
           ),
-        if (resolvedTitle.isNotEmpty && resolvedCount.isNotEmpty)
+        if (hasTitle && hasCount)
           SizedBox(width: context.appSpacing.xs),
-        if (resolvedCount.isNotEmpty)
+        if (hasCount)
           Flexible(
             child: Text(
-              resolvedCount,
+              countLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: metaStyle,
@@ -94,7 +79,7 @@ class AppMobileHeaderText extends StatelessWidget {
           ),
       ],
     );
-    if (resolvedSecondary.isEmpty) {
+    if (!hasSecondary) {
       return primary;
     }
     return Column(
@@ -103,8 +88,7 @@ class AppMobileHeaderText extends StatelessWidget {
       children: <Widget>[
         primary,
         Text(
-          resolvedSecondary,
-          key: secondaryKey,
+          secondaryLabel,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: metaStyle,
@@ -179,18 +163,12 @@ class AppMobileSelectionHeader extends StatelessWidget {
     required this.onExitSelection,
     required this.onToggleAll,
     this.selectAllTooltip,
-    this.countKey,
-    this.selectAllKey,
-    this.exitKey,
   });
 
   final String selectionLabel;
   final VoidCallback? onExitSelection;
   final VoidCallback? onToggleAll;
   final String? selectAllTooltip;
-  final Key? countKey;
-  final Key? selectAllKey;
-  final Key? exitKey;
 
   @override
   Widget build(BuildContext context) {
@@ -200,7 +178,6 @@ class AppMobileSelectionHeader extends StatelessWidget {
       child: Row(
         children: <Widget>[
           AppGlassIconButton(
-            key: exitKey,
             tooltip: l10n.commonCancel,
             icon: Icons.close_rounded,
             onPressed: onExitSelection,
@@ -209,19 +186,12 @@ class AppMobileSelectionHeader extends StatelessWidget {
           Expanded(
             child: Text(
               selectionLabel,
-              key: countKey,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: resolveAppTextStyle(
-                context,
-                size: AppTextSize.s14,
-                weight: AppTextWeight.medium,
-                tone: AppTextTone.primary,
-              ),
+              style: context.appText.bodyMid,
             ),
           ),
           AppGlassIconButton(
-            key: selectAllKey,
             tooltip: selectAllTooltip ?? l10n.baseSelect,
             icon: Icons.select_all_rounded,
             onPressed: onToggleAll,

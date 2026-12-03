@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:oktoast/oktoast.dart';
-import 'package:sakuramedia/app/app_platform.dart';
+import 'package:sakuramedia/core/platform/app_platform.dart';
 import 'package:sakuramedia/app/appearance_store.dart';
 import 'package:sakuramedia/app/first_login_performance_hint.dart';
 import 'package:sakuramedia/app/language/language_store.dart';
@@ -19,10 +19,8 @@ import 'package:sakuramedia/app/window_bootstrap_desktop.dart'
     show applyDesktopWindowAppearance;
 import 'package:sakuramedia/core/session/providers/session_store_provider.dart';
 import 'package:sakuramedia/core/session/session_store.dart';
-import 'package:sakuramedia/features/announcements/presentation/announcement_state_store.dart';
-import 'package:sakuramedia/features/announcements/presentation/critical_announcement_host.dart';
-import 'package:sakuramedia/features/announcements/presentation/providers/announcement_feed_provider.dart';
-import 'package:sakuramedia/features/announcements/presentation/providers/announcement_state_store_provider.dart';
+import 'package:sakuramedia/features/activity/providers/announcement_feed_provider.dart';
+import 'package:sakuramedia/features/activity/widgets/critical_announcement_host.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/routes/app_route_paths.dart';
 import 'package:sakuramedia/routes/app_router.dart';
@@ -155,16 +153,8 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    // 组合根（Riverpod 原生装配）。
-    //
-    // 各 API / Store / 广播源都在各自 provider 里原生构造（见
-    // `presentation/providers/` 与 `core/*/providers/`），这里只注入
-    // `sessionStoreProvider` 与 `appearanceStoreProvider` 两个组合根 override：
-    // 会话与外观偏好是应用输入（main 传入持久化实例、测试传 inMemory），
-    // 用 value override 接进容器。
-    //
-    // key 绑定会话实例：`didUpdateWidget` 换 sessionStore 时整个容器随之
-    // 重建，等价于旧 MultiProvider 时代的全量重挂。
+    // 组合根：将外部 Store 实例注入 ProviderScope；key 绑定会话实例，
+    // `didUpdateWidget` 换 sessionStore 时重建整棵容器树。
     return AppSurfaceRuntime.wrap(
       brightnessResolver: Theme.maybeBrightnessOf,
       child: ProviderScope(

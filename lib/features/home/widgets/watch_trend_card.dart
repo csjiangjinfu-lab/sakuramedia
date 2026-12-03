@@ -1,0 +1,316 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:material_ui/material_ui.dart';
+import 'package:sakuramedia/core/format/app_number_format.dart';
+import 'package:sakuramedia/features/activity/data/status_dto.dart';
+import 'package:sakuramedia/features/activity/widgets/activity_placeholders.dart';
+import 'package:sakuramedia/features/home/providers/overview_system_info_provider.dart';
+import 'package:sakuramedia/features/home/widgets/overview_surface.dart';
+import 'package:sakuramedia/l10n/app_localizations.dart';
+import 'package:sakuramedia/theme.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_inline_error_banner.dart';
+import 'package:sakuramedia/widgets/base/feedback/app_skeletonizer.dart';
+import 'package:sakuramedia/widgets/base/forms/app_segmented_control.dart';
+import 'package:sakuramedia/widgets/base/layout/cards/app_content_card.dart';
+
+/// 观看趋势卡：时间窗口分段 + 自绘柱状图。
+class WatchTrendCard extends StatelessWidget {
+  const WatchTrendCard({
+    super.key,
+    required this.trend,
+    required this.range,
+    required this.onRangeChanged,
+    this.compactSelector = false,
+    this.isLoading = false,
+    this.errorMessage,
+    this.onRetry,
+    this.embedded = false,
+  });
+
+  final StatusWatchTrendDto? trend;
+  final WatchTrendRange range;
+  final ValueChanged<WatchTrendRange> onRangeChanged;
+  final bool compactSelector;
+  final bool isLoading;
+  final String? errorMessage;
+  final VoidCallback? onRetry;
+  final bool embedded;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final selector = AppSegmentedControl<WatchTrendRange>(
+      items: <AppSegmentedItem<WatchTrendRange>>[
+        for (final item in _visibleRanges)
+          AppSegmentedItem<WatchTrendRange>(
+            value: item,
+            label: watchTrendRangeShortLabel(item, l10n),
+          ),
+      ],
+      selected: range,
+      onChanged: onRangeChanged,
+    );
+
+    return AppContentCard(
+      title: l10n.overviewWatchTrend,
+      padding: embedded ? EdgeInsets.zero : null,
+      backgroundColor: embedded ? Colors.transparent : null,
+      borderColor: embedded ? Colors.transparent : null,
+      titleStyle: context.appText.subtitle,
+      headerLeading: const OverviewCardIcon(icon: Icons.insights_rounded),
+      headerTrailing: compactSelector ? null : selector,
+      headerBottomSpacing: context.appSpacing.lg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (compactSelector) ...<Widget>[
+            Align(alignment: Alignment.centerLeft, child: selector),
+            SizedBox(height: context.appSpacing.lg),
+          ],
+          _buildBody(context),
+        ],
+      ),
+    );
+  }
+
+  List<WatchTrendRange> get _visibleRanges {
+    if (!compactSelector) return WatchTrendRange.values;
+    final base = <WatchTrendRange>[
+      WatchTrendRange.last7Days,
+      WatchTrendRange.last30Days,
+      WatchTrendRange.lastYear,
+    ];
+    if (!base.contains(range)) base.add(range);
+    return base;
+  }
+
+  Widget _buildBody(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (errorMessage != null) {
+      return AppInlineErrorBanner(
+        message: errorMessage!,
+        onRetry: onRetry == null ? null : () async => onRetry!(),
+      );
+    }
+
+    final showSkeleton = isLoading && trend == null;
+    final current = showSkeleton
+        ? statusWatchTrendPlaceholder(range: range)
+        : trend;
+    final buckets = current?.buckets ?? const <WatchTrendBucketDto>[];
+    final watchedCount = current?.watchedMovieCount ?? 0;
+    final hasData = buckets.isNotEmpty && watchedCount > 0;
+
+    return AppSkeletonizer(
+      enabled: showSkeleton,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            l10n.overviewWatchTrendSummary(
+              watchTrendRangePeriodLabel(range, l10n),
+              formatAppCount(watchedCount),
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.appText.caption,
+          ),
+          SizedBox(height: context.appSpacing.lg),
+          SizedBox(
+            height: _chartAreaHeight,
+            child: hasData
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Expanded(child: _TrendBarChart(buckets: buckets)),
+                      SizedBox(height: context.appSpacing.sm),
+                      Padding(
+                        padding: EdgeInsets.only(
+                          left:
+                              _TrendBarChart.axisWidth + context.appSpacing.xs,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Text(
+                              _formatPeriod(buckets.first.period),
+                              style: context.appText.micro,
+                            ),
+                            const Spacer(),
+                            Text(
+                              _formatPeriod(buckets.last.period),
+                              style: context.appText.micro,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : Center(
+                    child: Text(
+                      l10n.overviewNoWatchHistoryInRange,
+                      style: context.appText.captionMuted,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const double _chartAreaHeight = 96;
+
+class _TrendBarChart extends StatelessWidget {
+  const _TrendBarChart({required this.buckets});
+
+  static const double axisWidth = 24;
+
+  final List<WatchTrendBucketDto> buckets;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = buckets.map((bucket) => bucket.count).toList();
+    final axisMax = _niceAxisMax(counts.reduce(math.max));
+    final tickStyle = context.appText.micro;
+    Widget buildTick(String text) => SizedBox(
+      width: axisWidth,
+      height: 0,
+      child: OverflowBox(
+        alignment: Alignment.centerRight,
+        maxWidth: axisWidth,
+        maxHeight: 32,
+        child: Text(text, style: tickStyle, maxLines: 1),
+      ),
+    );
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          width: axisWidth,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              Positioned(
+                top: 0,
+                right: 0,
+                child: buildTick(formatAppCount(axisMax)),
+              ),
+              Positioned(bottom: 0, right: 0, child: buildTick('0')),
+            ],
+          ),
+        ),
+        SizedBox(width: context.appSpacing.xs),
+        Expanded(
+          child: CustomPaint(
+            painter: _TrendBarChartPainter(
+              counts: counts,
+              axisMax: axisMax,
+              barColor: Theme.of(context).colorScheme.primary,
+              emptyBarColor: context.appColors.borderSubtle,
+              gridColor: context.appColors.borderSubtle,
+              baselineColor: context.appColors.divider,
+              barRadius: context.appRadius.xs,
+              gap: buckets.length > 24 ? 2 : 6,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+int _niceAxisMax(int maxCount) {
+  if (maxCount <= 10) return maxCount;
+  var magnitude = 1;
+  while (magnitude * 10 <= maxCount) {
+    magnitude *= 10;
+  }
+  for (final factor in <int>[1, 2, 5, 10]) {
+    final candidate = magnitude * factor;
+    if (candidate >= maxCount) return candidate;
+  }
+  return magnitude * 10;
+}
+
+class _TrendBarChartPainter extends CustomPainter {
+  const _TrendBarChartPainter({
+    required this.counts,
+    required this.axisMax,
+    required this.barColor,
+    required this.emptyBarColor,
+    required this.gridColor,
+    required this.baselineColor,
+    required this.barRadius,
+    required this.gap,
+  });
+
+  static const double _emptyBarHeight = 2;
+  static const double _minBarHeight = 4;
+
+  final List<int> counts;
+  final int axisMax;
+  final Color barColor;
+  final Color emptyBarColor;
+  final Color gridColor;
+  final Color baselineColor;
+  final double barRadius;
+  final double gap;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (counts.isEmpty || size.width <= 0 || axisMax <= 0) return;
+    final slot = size.width / counts.length;
+    final barWidth = math.max(1.5, slot - gap);
+    final fill = Paint()..style = PaintingStyle.fill;
+
+    final line = Paint()..strokeWidth = 1;
+    line.color = gridColor;
+    canvas.drawLine(const Offset(0, 0.5), Offset(size.width, 0.5), line);
+    line.color = baselineColor;
+    canvas.drawLine(
+      Offset(0, size.height - 0.5),
+      Offset(size.width, size.height - 0.5),
+      line,
+    );
+
+    for (var index = 0; index < counts.length; index += 1) {
+      final count = counts[index];
+      final isEmpty = count == 0;
+      final height = isEmpty
+          ? _emptyBarHeight
+          : math.max(_minBarHeight, size.height * count / axisMax);
+      final rect = Rect.fromLTWH(
+        index * slot + (slot - barWidth) / 2,
+        size.height - height,
+        barWidth,
+        height,
+      );
+      fill.color = isEmpty ? emptyBarColor : barColor;
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          rect,
+          topLeft: Radius.circular(barRadius),
+          topRight: Radius.circular(barRadius),
+        ),
+        fill,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TrendBarChartPainter oldDelegate) {
+    return oldDelegate.axisMax != axisMax ||
+        oldDelegate.barColor != barColor ||
+        oldDelegate.emptyBarColor != emptyBarColor ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.baselineColor != baselineColor ||
+        oldDelegate.barRadius != barRadius ||
+        oldDelegate.gap != gap ||
+        !listEquals(oldDelegate.counts, counts);
+  }
+}
+
+String _formatPeriod(String period) =>
+    period.length == 10 ? period.substring(5) : period;

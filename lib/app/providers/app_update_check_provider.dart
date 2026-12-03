@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuramedia/app/providers/app_shell_providers.dart';
-import 'package:sakuramedia/features/plugins/presentation/providers/plugins_provider.dart';
-import 'package:sakuramedia/features/status/presentation/providers/status_api_provider.dart';
+import 'package:sakuramedia/features/settings/providers/plugins_provider.dart';
+import 'package:sakuramedia/app/providers/api_providers.dart';
 
 /// 版本更新检查结果：客户端 / 服务端各自的最新可用版本（无更新为 null）。
 @immutable
@@ -72,7 +72,9 @@ class AppUpdateCheck extends Notifier<AppUpdateCheckState> {
       if (backendVersion.isNotEmpty) {
         try {
           backendUpdate = await statusApi.checkBackendUpdate(backendVersion);
-        } catch (_) {}
+        } catch (_) {
+          // 静默：保留上一次结果，不因单次失败清空「有更新」标记。
+        }
       }
       if (!ref.mounted) {
         return;
@@ -94,7 +96,9 @@ class AppUpdateCheck extends Notifier<AppUpdateCheckState> {
           await ref.read(pluginsProvider.future);
         }
         await notifier.checkUpdates();
-      } catch (_) {}
+      } catch (_) {
+        // 静默：插件更新检查失败不阻塞定时轮询。
+      }
     } finally {
       _isChecking = false;
     }

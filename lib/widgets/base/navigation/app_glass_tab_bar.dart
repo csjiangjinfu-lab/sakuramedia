@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:sakuramedia/widgets/base/layout/glass/app_glass_backend.dart';
+import 'package:sakuramedia/widgets/base/layout/surface/app_surface.dart';
 
 class AppGlassTabItem {
   const AppGlassTabItem({
@@ -24,7 +24,6 @@ class AppGlassTabBar extends StatelessWidget {
     required this.horizontalPadding,
     required this.barBorderRadius,
     required this.iconSize,
-    required this.labelFontSize,
     required this.selectedIconColor,
     required this.unselectedIconColor,
     required this.selectedLabelColor,
@@ -41,7 +40,6 @@ class AppGlassTabBar extends StatelessWidget {
   final double horizontalPadding;
   final double barBorderRadius;
   final double iconSize;
-  final double labelFontSize;
   final Color selectedIconColor;
   final Color unselectedIconColor;
   final Color selectedLabelColor;
@@ -51,14 +49,15 @@ class AppGlassTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppGlassTabBarBackend(
-      tabs: <AppGlassTabData>[
+    if (tabs.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return buildAppSurfaceTabBar(
+      context,
+      tabs: <({Widget icon, Widget? activeIcon, String label})>[
         for (final tab in tabs)
-          AppGlassTabData(
-            icon: tab.icon,
-            activeIcon: tab.activeIcon,
-            label: tab.label,
-          ),
+          (icon: tab.icon, activeIcon: tab.activeIcon, label: tab.label),
       ],
       selectedIndex: selectedIndex,
       onTabSelected: onTabSelected,
@@ -67,7 +66,6 @@ class AppGlassTabBar extends StatelessWidget {
       horizontalPadding: horizontalPadding,
       barBorderRadius: barBorderRadius,
       iconSize: iconSize,
-      labelFontSize: labelFontSize,
       selectedIconColor: selectedIconColor,
       unselectedIconColor: unselectedIconColor,
       selectedLabelColor: selectedLabelColor,

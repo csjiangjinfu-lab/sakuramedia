@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/actions/app_icon_button.dart';
-import 'package:sakuramedia/widgets/base/forms/app_glass_search_field_chrome.dart';
+import 'package:sakuramedia/widgets/base/forms/app_glass_search_field.dart';
 import 'package:sakuramedia/widgets/base/layout/surface/app_surface_style.dart';
 
 /// 概览页透明顶栏使用的液态玻璃搜索框。
@@ -12,52 +12,42 @@ import 'package:sakuramedia/widgets/base/layout/surface/app_surface_style.dart';
 class AppTopBarGlassSearchField extends StatelessWidget {
   const AppTopBarGlassSearchField({
     super.key,
-    this.fieldKey,
     required this.controller,
     required this.focusNode,
     required this.hintText,
     this.onSubmitted,
     this.onImageSearchTap,
     this.onTextImageSearchTap,
-    this.imageSearchButtonKey,
-    this.textImageSearchButtonKey,
-    this.showImageSearchButton = false,
-    this.showTextImageSearchButton = false,
   });
 
   static const double height = 32;
 
-  final Key? fieldKey;
   final TextEditingController controller;
   final FocusNode focusNode;
   final String hintText;
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onImageSearchTap;
   final VoidCallback? onTextImageSearchTap;
-  final Key? imageSearchButtonKey;
-  final Key? textImageSearchButtonKey;
-  final bool showImageSearchButton;
-  final bool showTextImageSearchButton;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final suffix = showImageSearchButton || showTextImageSearchButton
+    final showTextImage = onTextImageSearchTap != null;
+    final showImageSearch = onImageSearchTap != null;
+    final suffix = showImageSearch || showTextImage
         ? Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (showTextImageSearchButton)
+              if (showTextImage)
                 AppIconButton(
-                  key: textImageSearchButtonKey,
                   tooltip: l10n.widgetSearchTextImageTooltip,
                   semanticLabel: l10n.widgetSearchTextImageTooltip,
                   iconColor: context.appTextPalette.secondary,
                   icon: const Icon(Icons.text_fields_rounded),
                   onPressed: onTextImageSearchTap,
                 ),
-              if (showImageSearchButton)
+              if (showImageSearch)
                 AppIconButton(
-                  key: imageSearchButtonKey,
                   tooltip: l10n.widgetSearchImageSearchTooltip,
                   semanticLabel: l10n.widgetSearchImageSearchTooltip,
                   iconColor: context.appTextPalette.secondary,
@@ -69,7 +59,6 @@ class AppTopBarGlassSearchField extends StatelessWidget {
         : null;
 
     return buildAppGlassSearchField(
-      key: fieldKey,
       context: context,
       controller: controller,
       focusNode: focusNode,

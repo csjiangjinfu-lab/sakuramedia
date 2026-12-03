@@ -30,7 +30,6 @@ class AppTextButton extends StatelessWidget {
     this.onPressed,
     this.icon,
     this.trailingIcon,
-    this.labelKey,
     this.size = AppTextButtonSize.medium,
     this.isSelected = false,
     this.isLoading = false,
@@ -42,7 +41,6 @@ class AppTextButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Widget? icon;
   final Widget? trailingIcon;
-  final Key? labelKey;
   final AppTextButtonSize size;
   final bool isSelected;
 
@@ -62,7 +60,7 @@ class AppTextButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.appColors;
-    final (height, horizontalPadding, gap, iconSize, textSize) =
+    final (height, horizontalPadding, gap, iconSize, textStyle) =
         resolveAppButtonContentMetrics(context, size._contentSize);
     final isPlainSelected =
         isSelected && selectedStyle == AppTextButtonSelectedStyle.plain;
@@ -73,7 +71,7 @@ class AppTextButton extends StatelessWidget {
             AppTextButtonEmphasis.secondary => AppTextTone.secondary,
             AppTextButtonEmphasis.normal => AppTextTone.muted,
           };
-    final foregroundColor = resolveAppTextToneColor(context, tone);
+    final foregroundColor = context.appTextPalette.colorFor(tone);
     final usesAccentBackground =
         (isSelected && selectedStyle == AppTextButtonSelectedStyle.tinted) ||
         emphasis == AppTextButtonEmphasis.accent;
@@ -88,12 +86,12 @@ class AppTextButton extends StatelessWidget {
         : theme.brightness == Brightness.dark
         ? context.appTextPalette.secondary
         : context.appTextPalette.muted;
-    final labelStyle = resolveAppTextStyle(
-      context,
-      size: textSize,
-      weight: isPlainSelected ? AppTextWeight.semibold : AppTextWeight.regular,
-      tone: tone,
-    ).copyWith(height: 1, leadingDistribution: TextLeadingDistribution.even);
+    final labelStyle = textStyle
+        .copyWith(
+          fontWeight: isPlainSelected ? FontWeight.w600 : FontWeight.w400,
+          color: context.appTextPalette.colorFor(tone),
+        )
+        .copyWith(height: 1, leadingDistribution: TextLeadingDistribution.even);
 
     return AppInteractiveSurface(
       enabled: _isInteractive,
@@ -110,7 +108,6 @@ class AppTextButton extends StatelessWidget {
         ),
         child: buildAppButtonContent(
           label: label,
-          labelKey: labelKey,
           labelStyle: labelStyle.copyWith(color: contentColor),
           icon: icon,
           trailingIcon: trailingIcon,

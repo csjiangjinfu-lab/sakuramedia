@@ -1,0 +1,140 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:sakuramedia/features/shared/providers/paged_async_notifier.dart';
+import 'package:sakuramedia/features/videos/providers/video_summary_provider.dart';
+import 'package:sakuramedia/l10n/app_localizations.dart';
+import 'package:sakuramedia/widgets/base/forms/app_filter_choice_section.dart';
+import 'package:sakuramedia/widgets/base/forms/app_segmented_control.dart';
+import 'package:sakuramedia/widgets/base/navigation/app_glass_list_header.dart';
+import 'package:sakuramedia/widgets/base/navigation/app_mobile_filter_drawer_scaffold.dart';
+import 'package:sakuramedia/widgets/base/navigation/app_sort_menu_button.dart';
+import 'package:sakuramedia/widgets/base/overlays/app_bottom_drawer.dart';
+import 'package:sakuramedia/widgets/base/overlays/app_glass_filter_popover.dart';
+
+/// 桌面视频列表的玻璃控制条。
+class VideoGlassListHeader extends StatelessWidget {
+  const VideoGlassListHeader({
+    super.key,
+    required this.filterState,
+    required this.total,
+    required this.filterUpdate,
+    required this.hasPreviousFilterItems,
+    required this.onFilterChanged,
+    required this.onRetryFilter,
+    this.onEnterSelection,
+  });
+
+  final VideoFilterState filterState;
+  final int total;
+  final FilterUpdateState filterUpdate;
+  final bool hasPreviousFilterItems;
+  final ValueChanged<VideoFilterState> onFilterChanged;
+  final VoidCallback onRetryFilter;
+  final VoidCallback? onEnterSelection;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AppGlassListHeader(
+      leading: AppGlassFilterPopover(
+        isDefault: !filterState.hasActiveFilters,
+        onReset: () => onFilterChanged(filterState.resetFilters()),
+        label: filterState.triggerLabel(l10n),
+        info: <Widget>[
+          AppGlassHeaderText(
+            label: l10n.videoTotalCount(total),
+          ),
+        ],
+        panelBuilder: (context) =>
+            _buildVideoFilterSection(context, filterState, onFilterChanged),
+      ),
+      trailing: AppGlassHeaderGroup(
+        children: <Widget>[
+          VideoSortMenuButton(
+            filterState: filterState,
+            onChanged: onFilterChanged,
+            glassGrouped: true,
+          ),
+          if (onEnterSelection != null)
+            AppGlassHeaderButton(
+              key: const Key('videos-enter-selection-button'),
+              icon: Icons.check_circle_outline,
+              label: l10n.baseSelect,
+              onTap: onEnterSelection!,
+            ),
+        ],
+      ),
+      filterUpdate: filterUpdate,
+      hasPreviousFilterItems: hasPreviousFilterItems,
+      onRetryFilter: onRetryFilter,
+    );
+  }
+}
+
+Widget _buildVideoFilterSection(
+  BuildContext context,
+  VideoFilterState filterState,
+  ValueChanged<VideoFilterState> onChanged,
+) {
+  final l10n = AppLocalizations.of(context);
+  return AppFilterChoiceSection<bool>(
+    title: l10n.videoFilterSectionCollectionOwnership,
+    items: <AppSegmentedItem<bool>>[
+      AppSegmentedItem(value: false, label: l10n.videoFilterAll),
+      AppSegmentedItem(value: true, label: l10n.videoFilterNotInCollection),
+    ],
+    selected: filterState.uncollected,
+    onChanged: (uncollected) =>
+        onChanged(filterState.copyWith(uncollected: uncollected)),
+  );
+}
+
+/// 弹出移动端视频筛选底部抽屉，内容与桌面玻璃筛选浮层一致。
+Future<void> showMobileVideoFilterDrawer(
+  BuildContext context, {
+  required VideoFilterState current,
+  required ValueChanged<VideoFilterState> onChanged,
+}) {
+  return showAppBottomDrawer<void>(
+    context: context,
+    maxHeightFactor: 0.55,
+    builder: (sheetContext) => AppMobileFilterDrawer<VideoFilterState>(
+      current: current,
+      initial: current.resetFilters(),
+      onChanged: onChanged,
+      isDefault: (value) => !value.hasActiveFilters,
+      contentBuilder: _buildVideoFilterSection,
+    ),
+  );
+}
+
+/// 视频列表的排序入口适配器。
+class VideoSortMenuButton extends StatelessWidget {
+  const VideoSortMenuButton({
+    super.key,
+    required this.filterState,
+    required this.onChanged,
+    this.useDrawer = false,
+    this.glassGrouped = false,
+  });
+
+  final VideoFilterState filterState;
+  final ValueChanged<VideoFilterState> onChanged;
+  final bool useDrawer;
+  final bool glassGrouped;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AppSortMenuButton<VideoSortField>(
+      fields: VideoSortField.values,
+      selectedField: filterState.sortField,
+      fieldLabelBuilder: (value) => value.labelWith(l10n),
+      selectedDirection: filterState.sortDirection,
+      onSortChanged: (field, direction, _) => onChanged(
+        filterState.copyWith(sortField: field!, sortDirection: direction),
+      ),
+      useDrawer: useDrawer,
+      glassGrouped: glassGrouped,
+    );
+  }
+}

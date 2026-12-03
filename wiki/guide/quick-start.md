@@ -17,7 +17,8 @@ Download the installer from [GitHub Releases](https://github.com/tinypinglite/sa
 | Platform | Installer | Notes |
 |---|---|---|
 | Windows | `sakuramedia-windows-<version>-setup-unsigned.exe` | Unsigned; when SmartScreen appears, choose "More info → Run anyway" |
-| macOS | `sakuramedia-macos-<version>.dmg` | Signed with a fixed self-signed certificate and not notarized by Apple; if macOS reports an unidentified developer, allow it in "Privacy & Security" |
+| macOS (Apple Silicon) | `sakuramedia-macos-<version>-arm64.dmg` | For M-series Macs; signed with a fixed self-signed certificate and not notarized by Apple; if macOS reports an unidentified developer, allow it in "Privacy & Security" |
+| macOS (Intel) | `sakuramedia-macos-<version>-x86_64.dmg` | For Intel Macs; signed with a fixed self-signed certificate and not notarized by Apple; if macOS reports an unidentified developer, allow it in "Privacy & Security" |
 | Linux (Beta) | `sakuramedia-linux-<version>-x86_64.flatpak` | x86_64 only and requires Flatpak; install with `flatpak install --user <file>`. In-app provider web sign-in is unavailable; use the manual login fields when required |
 | Android | `sakuramedia-android-<version>-release-signed.apk` | Install directly; the system may warn about unknown sources |
 | iOS | `sakuramedia-ios-<version>-sidestore-ready.ipa` | Requires iOS 15.0+; install via SideStore or a self-signing tool. If you have no sideloading experience, start with the desktop client |
@@ -99,7 +100,7 @@ services:
       # HTTP_PROXY: "http://192.168.1.1:7890"
       # HTTPS_PROXY: "http://192.168.1.1:7890"
       # NO_PROXY: "localhost,127.0.0.1,postgres,qdrant,siglip2-embed"
-      MALLOC_TRIM_THRESHOLD_: "131072"
+      MALLOC_CONF: "thp:never,dirty_decay_ms:1000,muzzy_decay_ms:1000"
     volumes:
       - ./sakuramedia-data:/data # This line usually does not need to change.
       # Host parent directory that holds the existing movies and the media library; change it to your own path. This example follows the assumptions above.
@@ -258,7 +259,7 @@ Append these two services to the basic compose file above. A basic deployment do
 
 ```yaml
   qdrant:
-    image: qdrant/qdrant:v1.12.4
+    image: qdrant/qdrant:v1.20.2
     container_name: qdrant
     restart: unless-stopped
     environment:

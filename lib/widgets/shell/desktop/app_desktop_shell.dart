@@ -1,26 +1,24 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_toast.dart';
-import 'package:sakuramedia/app/app_platform.dart';
-import 'package:sakuramedia/app/providers/app_shell_providers.dart';
+import 'package:sakuramedia/core/platform/app_platform.dart';
 import 'package:sakuramedia/core/network/api_error_message.dart';
-import 'package:sakuramedia/routes/app_route_spec.dart';
-import 'package:sakuramedia/routes/desktop_top_bar_config.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/interaction/refresh/app_page_refresh_controller.dart';
 import 'package:sakuramedia/widgets/base/interaction/refresh/app_page_refresh_scope.dart';
 import 'package:sakuramedia/widgets/base/l10n/app_l10n.dart';
 import 'package:sakuramedia/widgets/base/navigation/app_back_guard.dart';
+import 'package:sakuramedia/widgets/base/layout/decor/app_ambient_backdrop.dart';
 import 'package:sakuramedia/widgets/shell/desktop/app_sidebar.dart';
+import 'package:sakuramedia/widgets/shell/desktop/app_sidebar_toggle_button.dart';
 import 'package:sakuramedia/widgets/shell/desktop/app_top_bar.dart';
 import 'package:sakuramedia/widgets/shell/desktop/desktop_chrome_policy.dart';
-import 'package:sakuramedia/widgets/shell/desktop/desktop_ambient_backdrop.dart';
-import 'package:sakuramedia/widgets/shell/desktop/desktop_window_controls.dart';
+import 'package:sakuramedia/widgets/shell/shell_models.dart';
+import 'package:sakuramedia/widgets/shell/window/app_mac_traffic_lights.dart';
 import 'package:sakuramedia/widgets/shell/window/app_window_drag_area.dart';
 import 'package:sakuramedia/widgets/shell/window/app_windows_caption.dart';
 
-class AppDesktopShell extends ConsumerStatefulWidget {
+class AppDesktopShell extends StatefulWidget {
   const AppDesktopShell({
     super.key,
     required this.currentPath,
@@ -30,6 +28,13 @@ class AppDesktopShell extends ConsumerStatefulWidget {
     required this.navItems,
     required this.child,
     this.showTopBar = true,
+    this.sidebarCollapsed = false,
+    this.onToggleSidebar,
+    this.topBarActions,
+    this.unreadNotificationCount = 0,
+    this.onLogout,
+    this.appearanceMenu,
+    this.versionFooter,
   });
 
   final String currentPath;
@@ -43,12 +48,19 @@ class AppDesktopShell extends ConsumerStatefulWidget {
   /// 顶部仍保留标题栏高度的留白，并保留侧栏、macOS 红绿灯和
   /// Windows 窗口按钮。
   final bool showTopBar;
+  final bool sidebarCollapsed;
+  final VoidCallback? onToggleSidebar;
+  final Widget? topBarActions;
+  final int unreadNotificationCount;
+  final VoidCallback? onLogout;
+  final Widget? appearanceMenu;
+  final Widget? versionFooter;
 
   @override
-  ConsumerState<AppDesktopShell> createState() => _AppDesktopShellState();
+  State<AppDesktopShell> createState() => _AppDesktopShellState();
 }
 
-class _AppDesktopShellState extends ConsumerState<AppDesktopShell> {
+class _AppDesktopShellState extends State<AppDesktopShell> {
   late final AppPageRefreshController _refreshController =
       AppPageRefreshController();
   final AppBackGuardController _backGuard = AppBackGuardController();
@@ -125,6 +137,7 @@ class _AppDesktopShellState extends ConsumerState<AppDesktopShell> {
       currentPath: widget.currentPath,
       config: widget.topBarConfig,
       shellNavigatorKey: widget.shellNavigatorKey,
+      isSidebarCollapsed: sidebarCollapsed,
       onRefresh: current == null ? null : () => _runRefresh(current),
       isRefreshing: current != null && _isRefreshing,
       overlay: immersive,
@@ -133,6 +146,7 @@ class _AppDesktopShellState extends ConsumerState<AppDesktopShell> {
           ? context.appSpacing.lg
           : AppPageInsets.desktop,
       hideActions: immersive,
+      trailingActions: widget.topBarActions,
     );
   }
 
@@ -147,7 +161,7 @@ class _AppDesktopShellState extends ConsumerState<AppDesktopShell> {
     // 内容区在 standard / fullscreen / immersive 三态共用**同一棵树**：只改内边距
     // 数值与顶栏的悬浮开关。navigator 因此不换父级——换父级会让整条路由栈
     // （含背后已缓存的列表页）在切布局那一帧被重新激活并重排，进详情页会明显变慢。
-    final sidebarCollapsed = ref.watch(appShellSidebarCollapsedProvider);
+    final sidebarCollapsed = widget.sidebarCollapsed;
     final glassSidebarExpanded = chrome.usesGlassSidebar && !sidebarCollapsed;
     final EdgeInsets contentPadding;
     if (immersive) {
@@ -189,7 +203,7 @@ class _AppDesktopShellState extends ConsumerState<AppDesktopShell> {
                 children: [
                   Positioned.fill(
                     child: IgnorePointer(
-                      child: DesktopAmbientBackdrop(
+                      child: AppAmbientBackdrop(
                         enabled: chrome.usesGlassSidebar,
                       ),
                     ),
@@ -199,10 +213,14 @@ class _AppDesktopShellState extends ConsumerState<AppDesktopShell> {
                       AppSidebar(
                         currentPath: widget.currentPath,
                         navItems: widget.navItems,
+                        isCollapsed: sidebarCollapsed,
+                        unreadNotificationCount: widget.unreadNotificationCount,
+                        onLogout: widget.onLogout,
+                        appearanceMenu: widget.appearanceMenu,
+                        versionFooter: widget.versionFooter,
                       ),
                       Expanded(
                         child: Container(
-                          key: const Key('desktop-shell-content-surface'),
                           color: ambientSurface
                               ? Colors.transparent
                               : context.appColors.surfaceElevated,
@@ -266,13 +284,48 @@ class _AppDesktopShellState extends ConsumerState<AppDesktopShell> {
                   ),
                   // 红绿灯和收起/展开按钮固定在窗口坐标系，
                   // 不随侧栏宽度动画和顶栏布局切换移动。
-                  Positioned.fill(child: DesktopWindowControls(policy: chrome)),
+                  Positioned.fill(
+                    child: _DesktopWindowControls(
+                      policy: chrome,
+                      onToggleSidebar: widget.onToggleSidebar,
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 桌面窗口左上角的自绘控制区。
+///
+/// 只负责窗口级控制，不参与页面布局；位置固定在窗口坐标系，不随侧栏宽度动画。
+class _DesktopWindowControls extends StatelessWidget {
+  const _DesktopWindowControls({required this.policy, this.onToggleSidebar});
+
+  final DesktopChromePolicy policy;
+  final VoidCallback? onToggleSidebar;
+
+  @override
+  Widget build(BuildContext context) {
+    final titleBarHeight = context.appComponentTokens.desktopTitleBarHeight;
+    return Stack(
+      children: [
+        if (policy.usesMacTrafficLights)
+          Positioned(
+            left: appMacTrafficLightsLeft,
+            top: (titleBarHeight - appMacTrafficLightButtonSize) / 2,
+            child: const AppMacTrafficLights(),
+          ),
+        Positioned(
+          left: policy.sidebarToggleLeft,
+          top: (titleBarHeight - sidebarToggleButtonSize) / 2,
+          child: AppSidebarToggleButton(onPressed: onToggleSidebar),
+        ),
+      ],
     );
   }
 }

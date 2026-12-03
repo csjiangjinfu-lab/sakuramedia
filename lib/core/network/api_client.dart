@@ -644,7 +644,7 @@ class ApiClient {
       return data
           .whereType<Object?>()
           .map((item) => _asJsonMap(item))
-          .toList(growable: false);
+          .toList();
     }
     throw const ApiException(
       message: 'Expected JSON array response but got unsupported data shape',
@@ -653,7 +653,7 @@ class ApiClient {
 
   List<dynamic> _asValueList(dynamic data) {
     if (data is List) {
-      return List<dynamic>.from(data, growable: false);
+      return List<dynamic>.from(data);
     }
     throw const ApiException(
       message: 'Expected JSON array response but got unsupported data shape',
