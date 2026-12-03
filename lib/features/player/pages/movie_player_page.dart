@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sakuramedia/core/format/app_number_format.dart';
 import 'package:sakuramedia/core/format/media_timecode.dart';
-import 'package:sakuramedia/core/playback/playback_heartbeat_service.dart';
+import 'package:sakuramedia/features/player/providers/playback_heartbeat_service.dart';
 import 'package:sakuramedia/core/session/providers/session_store_provider.dart';
 import 'package:sakuramedia/features/clips/widgets/create_clip_dialog.dart';
 import 'package:sakuramedia/features/player/providers/movie_player_provider.dart';
