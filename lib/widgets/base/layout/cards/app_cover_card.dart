@@ -3,6 +3,7 @@ import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_skeletonizer.dart';
 import 'package:sakuramedia/widgets/base/interaction/app_cover_hover_info.dart';
 import 'package:sakuramedia/widgets/base/interaction/selection/selection_check_badge.dart';
+import 'package:sakuramedia/widgets/base/layout/cards/app_bordered_clip.dart';
 
 /// 全站「整卡即封面」卡片的统一壳：卡片装饰 + 封面区 + 常驻角标。
 ///
@@ -79,36 +80,41 @@ class AppCoverCard extends StatelessWidget {
 
     Widget coverArea = cover;
     final info = infoBuilder;
+    final overlayBuilder = overlaysBuilder;
+    final hasOverlays =
+        overlays.isNotEmpty || overlayBuilder != null || selectionMode;
+    List<Widget> buildOverlays(
+      BuildContext context,
+      BoxConstraints constraints,
+    ) => [
+      ...overlays,
+      ...?overlayBuilder?.call(context, constraints),
+      if (selectionMode)
+        Positioned(
+          top: spacing.xs,
+          left: spacing.xs,
+          child: IgnorePointer(
+            child: SelectionCheckBadge(isSelected: isSelected),
+          ),
+        ),
+    ];
+
     if (info != null) {
       coverArea = AppCoverHoverInfo(
         enabled: hoverEnabled,
         cover: coverArea,
         collapsedOverlay: collapsedOverlay,
         infoBuilder: info,
+        overlaysBuilder: hasOverlays ? buildOverlays : null,
       );
-    }
-
-    final overlayBuilder = overlaysBuilder;
-    if (overlays.isNotEmpty || overlayBuilder != null || selectionMode) {
+    } else if (hasOverlays) {
       // 先取出当前值：闭包按引用捕获变量，直接引用 coverArea 会捕获下一次
       // 赋值（LayoutBuilder 自身）导致无限自我嵌套。
       final layeredCover = coverArea;
       coverArea = LayoutBuilder(
         builder: (context, constraints) => Stack(
           fit: StackFit.expand,
-          children: [
-            layeredCover,
-            ...overlays,
-            ...?overlayBuilder?.call(context, constraints),
-            if (selectionMode)
-              Positioned(
-                top: spacing.xs,
-                left: spacing.xs,
-                child: IgnorePointer(
-                  child: SelectionCheckBadge(isSelected: isSelected),
-                ),
-              ),
-          ],
+          children: [layeredCover, ...buildOverlays(context, constraints)],
         ),
       );
     }
@@ -127,20 +133,13 @@ class AppCoverCard extends StatelessWidget {
             children: [coverArea, footerContent],
           );
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: radius,
-        border: Border.all(
-          color: selected ? colors.selectionBorder : colors.borderSubtle,
-          width: selected ? 2 : 1,
-        ),
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        // 骨架态整卡收敛成一块 shimmer 圆角块（非骨架态原样渲染）。
-        child: AppSkeletonUnite(borderRadius: radius, child: content),
-      ),
+    return AppBorderedClip(
+      borderRadius: radius,
+      backgroundColor: colors.surfaceCard,
+      borderColor: selected ? colors.selectionBorder : colors.borderSubtle,
+      borderWidth: selected ? 2 : 1,
+      // 骨架态整卡收敛成一块 shimmer 圆角块（非骨架态原样渲染）。
+      child: AppSkeletonUnite(borderRadius: radius, child: content),
     );
   }
 }

@@ -6,9 +6,12 @@ import 'package:sakuramedia/features/downloads/widgets/subscription_feedback.dar
 import 'package:sakuramedia/features/movies/data/movie_filter_state.dart';
 import 'package:sakuramedia/features/movies/data/movie_list_item_dto.dart';
 import 'package:sakuramedia/features/movies/providers/movie_summary_provider.dart';
+import 'package:sakuramedia/features/movies/providers/recent_views_provider.dart';
 import 'package:sakuramedia/features/movies/widgets/movie_collection_feature_actions.dart';
 import 'package:sakuramedia/features/movies/widgets/movie_placeholders.dart';
 import 'package:sakuramedia/features/movies/widgets/movie_summary_grid.dart';
+import 'package:sakuramedia/features/playlists/data/playlist_dto.dart';
+import 'package:sakuramedia/features/playlists/providers/playlist_detail_provider.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/routes/app_route_paths.dart';
 import 'package:sakuramedia/routes/app_routes.dart';
@@ -19,10 +22,15 @@ import 'package:sakuramedia/widgets/base/navigation/app_section_header.dart';
 
 const int _overviewPreviewCount = 12;
 
-MovieSummaryScope _latestScope(bool mobile) =>
+final overviewRecentlyPlayedPlaylistProvider = systemPlaylistProvider(
+  PlaylistKind.recentlyPlayed,
+);
+
+MovieSummaryScope overviewLatestScope(bool mobile) =>
     MovieSummaryScope.latest(pageSize: mobile ? 12 : 24);
 
-const _recentlySubscribedScope = MovieSummaryScope.recentlySubscribed();
+const overviewRecentlySubscribedScope =
+    MovieSummaryScope.recentlySubscribed();
 
 MovieSummaryScope _continueScope(int playlistId, bool mobile) =>
     MovieSummaryScope.playlist(
@@ -33,6 +41,35 @@ MovieSummaryScope _continueScope(int playlistId, bool mobile) =>
       ),
     );
 
+/// 并发刷新个人主页的影片轨、最近播放系统片单与最近浏览，返回是否存在刷新失败。
+Future<bool> refreshOverviewPersonalHome(
+  WidgetRef ref, {
+  required bool mobile,
+}) async {
+  final continuePlaylistId = ref
+      .read(overviewRecentlyPlayedPlaylistProvider)
+      .value
+      ?.id;
+  ref.invalidate(overviewRecentlyPlayedPlaylistProvider);
+  ref.invalidate(recentViewsProvider);
+  try {
+    final results = await Future.wait<bool>([
+      refreshOverviewPersonalMovieRails(
+        ref,
+        mobile: mobile,
+        continuePlaylistId: continuePlaylistId,
+      ).then((errors) => errors.any((error) => error != null)),
+      ref
+          .read(overviewRecentlyPlayedPlaylistProvider.future)
+          .then((_) => false),
+      ref.read(recentViewsProvider.future).then((_) => false),
+    ]);
+    return results.any((failed) => failed);
+  } catch (_) {
+    return true;
+  }
+}
+
 /// 并发刷新概览页 / 移动「我的」Tab 的三个横向影片分区，返回各分区错误信息。
 Future<List<String?>> refreshOverviewPersonalMovieRails(
   WidgetRef ref, {
@@ -40,8 +77,10 @@ Future<List<String?>> refreshOverviewPersonalMovieRails(
   required int? continuePlaylistId,
 }) {
   return Future.wait<String?>([
-    ref.read(movieSummaryProvider(_latestScope(mobile)).notifier).refresh(),
-    ref.read(movieSummaryProvider(_recentlySubscribedScope).notifier).refresh(),
+    ref.read(movieSummaryProvider(overviewLatestScope(mobile)).notifier).refresh(),
+    ref
+        .read(movieSummaryProvider(overviewRecentlySubscribedScope).notifier)
+        .refresh(),
     if (continuePlaylistId != null)
       ref
           .read(
@@ -53,7 +92,7 @@ Future<List<String?>> refreshOverviewPersonalMovieRails(
   ]);
 }
 
-/// 概览页与移动「我的」Tab 共用的三个横向影片预览分区：最近添加 / 继续观看 / 最近订阅。
+/// 概览页与移动「我的」Tab 共用的三个横向影片预览分区：继续观看（有内容时展示）/ 最近添加 / 最近订阅。
 class OverviewPersonalMovieRails extends ConsumerWidget {
   const OverviewPersonalMovieRails({
     super.key,
@@ -132,6 +171,11 @@ class OverviewPersonalMovieRails extends ConsumerWidget {
                       movie.movieNumber,
                       globalPosition,
                       isSubscribed: movie.isSubscribed,
+                      isBlacklisted: movie.isBlacklisted,
+                      isWatched: movie.watchProgress?.finished ?? false,
+                      movieTitle: movie.title,
+                      movieCoverUrl: movie.preferredCoverUrl,
+                      mobile: mobile,
                     ),
               onSubscriptionTap: mobile
                   ? null
@@ -158,10 +202,10 @@ class OverviewPersonalMovieRails extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final spacing = context.appSpacing;
     final sectionGap = mobile ? spacing.sm : spacing.xl;
-    final latestScope = _latestScope(mobile);
+    final latestScope = overviewLatestScope(mobile);
     final latestAsync = ref.watch(movieSummaryProvider(latestScope));
     final recentlySubscribedAsync = ref.watch(
-      movieSummaryProvider(_recentlySubscribedScope),
+      movieSummaryProvider(overviewRecentlySubscribedScope),
     );
     final continueId = continuePlaylistId;
     final continueScope = continueId == null
@@ -170,32 +214,19 @@ class OverviewPersonalMovieRails extends ConsumerWidget {
     final continueAsync = continueScope == null
         ? null
         : ref.watch(movieSummaryProvider(continueScope));
+    final showContinueWatching =
+        continueId != null &&
+        continueScope != null &&
+        continueAsync != null &&
+        ((continueAsync.isLoading && continueAsync.value == null) ||
+            (continueAsync.hasError && continueAsync.value == null) ||
+            (continueAsync.value?.paged.items.isNotEmpty ?? false));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!mobile) SizedBox(height: sectionGap),
-        _buildRailSection(
-          context,
-          ref,
-          title: l10n.overviewRecentlyAdded,
-          scope: latestScope,
-          async: latestAsync,
-          emptyMessage: l10n.overviewNoLatestMovies,
-          errorMessageOverride: mobile
-              ? l10n.overviewLatestMoviesLoadFailed
-              : null,
-          onErrorRetry: mobile
-              ? () => ref
-                    .read(movieSummaryProvider(latestScope).notifier)
-                    .reload()
-              : null,
-          onMore: () => context.push(AppPaths.latestMovies(mobile: mobile)),
-        ),
-        if (continueId != null &&
-            continueScope != null &&
-            continueAsync != null) ...[
-          SizedBox(height: sectionGap),
+        if (showContinueWatching) ...[
           _buildRailSection(
             context,
             ref,
@@ -215,13 +246,31 @@ class OverviewPersonalMovieRails extends ConsumerWidget {
               extra: mobile ? null : desktopOverviewPath,
             ),
           ),
+          SizedBox(height: sectionGap),
         ],
+        _buildRailSection(
+          context,
+          ref,
+          title: l10n.overviewRecentlyAdded,
+          scope: latestScope,
+          async: latestAsync,
+          emptyMessage: l10n.overviewNoLatestMovies,
+          errorMessageOverride: mobile
+              ? l10n.overviewLatestMoviesLoadFailed
+              : null,
+          onErrorRetry: mobile
+              ? () => ref
+                    .read(movieSummaryProvider(latestScope).notifier)
+                    .reload()
+              : null,
+          onMore: () => context.push(AppPaths.latestMovies(mobile: mobile)),
+        ),
         SizedBox(height: sectionGap),
         _buildRailSection(
           context,
           ref,
           title: l10n.overviewRecentlySubscribed,
-          scope: _recentlySubscribedScope,
+          scope: overviewRecentlySubscribedScope,
           async: recentlySubscribedAsync,
           emptyMessage: l10n.overviewNoSubscribedMovies,
           onMore: () =>

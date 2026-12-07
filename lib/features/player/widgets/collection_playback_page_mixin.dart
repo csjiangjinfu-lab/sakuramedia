@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -10,11 +11,14 @@ import 'package:sakuramedia/features/player/widgets/episode_selector_overlay.dar
 import 'package:sakuramedia/features/player/widgets/merged_position_indicator.dart';
 import 'package:sakuramedia/features/player/widgets/movie_player_back_overlay.dart';
 import 'package:sakuramedia/features/player/widgets/movie_player_controls.dart';
+import 'package:sakuramedia/features/player/widgets/player_quick_actions.dart';
 import 'package:sakuramedia/features/player/widgets/thumbnail_clip_selection_section.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_app_fullscreen.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_orientation_lock.dart';
+import 'package:sakuramedia/widgets/base/media/video/sakura_desktop_shortcut_help.dart';
 import 'package:sakuramedia/widgets/base/media/video/themed_video_player.dart';
+import 'package:sakuramedia/widgets/base/media/video/video_controls_theme.dart';
 
 /// 合集连播底栏：含上一首 / 下一首 + 全屏左侧的「选集」按钮。
 List<Widget> buildCollectionPlayBottomControls({
@@ -22,6 +26,7 @@ List<Widget> buildCollectionPlayBottomControls({
   required VoidCallback onOpenEpisodes,
   bool includeEpisodeButton = true,
   Widget? progressIndicator,
+  List<Widget> desktopQuickActions = const <Widget>[],
 }) {
   final middle = progressIndicator != null
       ? <Widget>[progressIndicator]
@@ -41,10 +46,11 @@ List<Widget> buildCollectionPlayBottomControls({
   }
   return <Widget>[
     const MaterialDesktopSkipPreviousButton(),
-    const MaterialPlayOrPauseButton(),
+    const SakuraDesktopPlayOrPauseButton(),
     const MaterialDesktopSkipNextButton(),
-    const MaterialDesktopVolumeButton(),
+    const SakuraDesktopVolumeButton(),
     ...middle,
+    ...desktopQuickActions,
     if (includeEpisodeButton)
       MaterialDesktopCustomButton(
         onPressed: onOpenEpisodes,
@@ -56,6 +62,8 @@ List<Widget> buildCollectionPlayBottomControls({
 
 /// 合集连播与影片合播共享的播放装配与「整部合集」关键帧面板接线。
 mixin CollectionPlaybackPageMixin<T extends StatefulWidget> on State<T> {
+  final PlayerQuickActionController quickActions =
+      PlayerQuickActionController();
   bool playbackMutationInProgress = false;
 
   Player? player;
@@ -104,6 +112,7 @@ mixin CollectionPlaybackPageMixin<T extends StatefulWidget> on State<T> {
   }
 
   void disposePlayback() {
+    quickActions.dispose();
     _playlistSub?.cancel();
     _positionSub?.cancel();
     _pendingSeekSub?.cancel();
@@ -112,6 +121,14 @@ mixin CollectionPlaybackPageMixin<T extends StatefulWidget> on State<T> {
     player = null;
     videoController = null;
     filmstrip = null;
+  }
+
+  void addCurrentFilmstripMoment(WidgetRef ref) {
+    quickActions.addCurrentMoment(
+      context: context,
+      ref: ref,
+      resolveThumbnail: () => filmstrip?.currentThumbnail,
+    );
   }
 
   Future<void> jumpTo(int index) async {
@@ -345,6 +362,7 @@ mixin CollectionPlaybackPageMixin<T extends StatefulWidget> on State<T> {
     required String Function() titleBuilder,
     required VoidCallback onOpenEpisodes,
     List<Widget> trailingControls = const <Widget>[],
+    PlayerQuickActionControls? quickActionControls,
     ValueListenable<int>? progressRevision,
   }) {
     Widget buildTitle() => StreamBuilder<Playlist>(
@@ -372,10 +390,13 @@ mixin CollectionPlaybackPageMixin<T extends StatefulWidget> on State<T> {
       orientationLock: orientationLock,
       playbackSessionKey: playbackSessionKey,
       displaySeekBar: false,
+      mobilePrimaryButtonBar: quickActionControls?.mobilePrimaryButtonBar,
+      extraKeyboardShortcuts: quickActionControls?.shortcuts,
       topControls: [
         ...buildMoviePlayerTopControls(
           movieNumber: '',
           onBackPressed: onBackPressed,
+          includeShortcutsButton: false,
         ),
         Expanded(
           child: progressRevision == null
@@ -386,12 +407,15 @@ mixin CollectionPlaybackPageMixin<T extends StatefulWidget> on State<T> {
                 ),
         ),
         ...trailingControls,
+        const MoviePlayerShortcutsButton(),
         if (orientationLock != null)
           MoviePlayerOrientationLockButton(lock: orientationLock),
       ],
       bottomControls: buildCollectionPlayBottomControls(
         useTouchOptimizedControls: mobile,
         onOpenEpisodes: onOpenEpisodes,
+        desktopQuickActions:
+            quickActionControls?.desktopButtons ?? const <Widget>[],
         progressIndicator: progressRevision == null
             ? buildProgressIndicator()
             : ValueListenableBuilder<int>(
@@ -417,6 +441,7 @@ mixin CollectionPlaybackPageMixin<T extends StatefulWidget> on State<T> {
           valueListenable: activeFilmstrip.activeIndex,
           builder: (context, activeIndex, _) {
             return ThumbnailClipSelectionSection(
+              showUsageHint: onThumbnailMenuRequested != null,
               state: ThumbnailSectionState(
                 thumbnails: activeFilmstrip.thumbnails,
                 isLoading: activeFilmstrip.isLoading,

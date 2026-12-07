@@ -8,6 +8,7 @@ import 'package:sakuramedia/core/media/playback_source.dart';
 import 'package:sakuramedia/core/media/playback_user_agent.dart';
 import 'package:sakuramedia/core/network/api_error_message.dart';
 import 'package:sakuramedia/core/session/providers/session_store_provider.dart';
+import 'package:sakuramedia/features/activity/providers/server_capabilities_provider.dart';
 import 'package:sakuramedia/features/media/widgets/movie_media_thumbnail_grid.dart';
 import 'package:sakuramedia/features/movies/data/movie_subtitle_dto.dart';
 import 'package:sakuramedia/features/player/providers/collection_playback_handoff.dart';
@@ -22,6 +23,7 @@ import 'package:sakuramedia/features/videos/providers/video_mutation_events_prov
 import 'package:sakuramedia/features/videos/widgets/video_collection_episode_actions.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/routes/app_route_paths.dart';
+import 'package:sakuramedia/routes/app_routes.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/actions/app_button.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_empty_state.dart';
@@ -366,6 +368,24 @@ class _VideoCollectionPlayPageState
 
   void _handleBack() => popPlayerRoute(context);
 
+  void _handleSearchCurrentFrame() {
+    quickActions.searchCurrentFrame(
+      context: context,
+      ref: ref,
+      resolvePlayer: () => player,
+      resolveFallbackThumbnail: () => filmstrip?.currentThumbnail,
+      routePath: _imageSearchRoutePath,
+      resolveFallbackPath: () => AppPaths.videoCollectionPlay(
+        collectionId: widget.collectionId,
+        startIndex: currentIndex,
+        sort: widget.sort,
+        mobile: widget.mobile,
+      ),
+      resolveFileNamePrefix: () =>
+          'video_collection_${widget.collectionId}_${player?.state.position.inSeconds ?? 0}s',
+    );
+  }
+
   String _currentVideoTitle() {
     final l10n = AppLocalizations.of(context);
     return (currentIndex < 0 || currentIndex >= _videos.length)
@@ -403,6 +423,8 @@ class _VideoCollectionPlayPageState
 
   @override
   Widget build(BuildContext context) {
+    // 订阅图搜能力，就绪或变更时推动 OverlayEntry 内按钮与快捷键同步刷新。
+    ref.watch(imageSearchEnabledProvider);
     return PlayerPageShell(
       mobile: widget.mobile,
       onBack: _handleBack,
@@ -434,32 +456,40 @@ class _VideoCollectionPlayPageState
       );
     }
     _playerOverlayEntry ??= OverlayEntry(
-      builder: (overlayContext) => Positioned.fill(
-        child: PlayerAppFullscreenDoubleTap(
-          enabled: !widget.mobile,
-          child: buildMergedThemedVideoPlayer(
-            context: overlayContext,
-            videoKey: _videoKey,
-            mobile: widget.mobile,
-            orientationLock: _orientationLock,
-            playbackSessionKey: _videos.isEmpty
-                ? null
-                : _videos[currentIndex.clamp(0, _videos.length - 1)].id,
-            onBackPressed: _handleBack,
-            titleBuilder: _currentVideoTitle,
-            onOpenEpisodes: _showEpisodes,
-            progressRevision: _queueRevision,
-            trailingControls: <Widget>[
-              Builder(
-                builder: (buttonContext) => MoviePlayerInfoButton(
-                  onPressed: () =>
-                      _playbackInfoController!.showLocal(buttonContext),
+      builder: (overlayContext) {
+        final quickActionControls = quickActions.buildControls(
+          imageSearchEnabled: ref.read(imageSearchEnabledProvider),
+          onAddMoment: () => addCurrentFilmstripMoment(ref),
+          onSearchFrame: _handleSearchCurrentFrame,
+        );
+        return Positioned.fill(
+          child: PlayerAppFullscreenDoubleTap(
+            enabled: !widget.mobile,
+            child: buildMergedThemedVideoPlayer(
+              context: overlayContext,
+              videoKey: _videoKey,
+              mobile: widget.mobile,
+              orientationLock: _orientationLock,
+              playbackSessionKey: _videos.isEmpty
+                  ? null
+                  : _videos[currentIndex.clamp(0, _videos.length - 1)].id,
+              onBackPressed: _handleBack,
+              titleBuilder: _currentVideoTitle,
+              onOpenEpisodes: _showEpisodes,
+              progressRevision: _queueRevision,
+              quickActionControls: quickActionControls,
+              trailingControls: <Widget>[
+                Builder(
+                  builder: (buttonContext) => MoviePlayerInfoButton(
+                    onPressed: () =>
+                        _playbackInfoController!.showLocal(buttonContext),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
     _playerOverlayEntry!.markNeedsBuild();
     return buildCollectionSplitView(

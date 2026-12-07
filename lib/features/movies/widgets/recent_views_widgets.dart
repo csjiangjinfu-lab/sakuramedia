@@ -43,6 +43,7 @@ class RecentViewCard extends ConsumerWidget {
     final movie = entry.movie;
     if (movie != null) {
       return MovieSummaryCard(
+        key: ValueKey<String>('movie:${movie.movieNumber}'),
         movie: movie,
         onTap: () => onMovieTap(movie.movieNumber),
         onRequestMenu: (globalPosition) => requestMovieCollectionMenu(
@@ -50,6 +51,10 @@ class RecentViewCard extends ConsumerWidget {
           movie.movieNumber,
           globalPosition,
           isSubscribed: movie.isSubscribed,
+          isBlacklisted: movie.isBlacklisted,
+          isWatched: movie.watchProgress?.finished ?? false,
+          movieTitle: movie.title,
+          movieCoverUrl: movie.preferredCoverUrl,
         ),
         subscription: (
           onTap: () => _toggleMovieSubscription(ref, context, movie),
@@ -61,6 +66,7 @@ class RecentViewCard extends ConsumerWidget {
     }
     final actor = entry.actor!;
     return ActorSummaryCard(
+      key: ValueKey<String>('actor:${actor.id}'),
       actor: actor,
       onTap: () => onActorTap(actor.id),
       onSubscriptionTap: () => _toggleActorSubscription(ref, context, actor),

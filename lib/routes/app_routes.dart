@@ -7,6 +7,16 @@ abstract final class AppPaths {
         {'downloadMovieNumber': movieNumber},
       );
 
+  static String downloadSubscriptions({bool mobile = false}) =>
+      mobile ? mobileMovieSubscriptionsPath : desktopMovieSubscriptionsPath;
+
+  static String mediaImport({bool mobile = false}) => mobile
+      ? mobileMediaImportPath
+      : buildRouteLocation(desktopMediaPath, {'tab': 'import'});
+
+  static String desktopConfiguration({String? tab}) =>
+      buildRouteLocation(desktopConfigurationPath, {'tab': tab});
+
   static String search({
     String query = '',
     bool useOnlineSearch = false,
@@ -47,6 +57,20 @@ abstract final class AppPaths {
   }) => buildRouteLocation(
     '${mobile ? mobileMovieSeriesPathPrefix : desktopMovieSeriesPathPrefix}/$seriesId',
     {'seriesName': seriesName?.trim()},
+  );
+
+  static String movieMaker({required String makerName, bool mobile = false}) =>
+      buildRouteLocation(
+        mobile ? mobileMovieMakerPath : desktopMovieMakerPath,
+        {'name': makerName.trim()},
+      );
+
+  static String movieDirector({
+    required String directorName,
+    bool mobile = false,
+  }) => buildRouteLocation(
+    mobile ? mobileMovieDirectorPath : desktopMovieDirectorPath,
+    {'name': directorName.trim()},
   );
 
   static String movieDetail(String movieNumber, {bool mobile = false}) =>

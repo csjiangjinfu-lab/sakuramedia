@@ -15,6 +15,8 @@ const String desktopRecentlySubscribedMoviesPath =
     '/desktop/library/recently-subscribed';
 const String desktopRecentViewsPath = '/desktop/library/recent-views';
 const String desktopMovieSeriesPathPrefix = '$desktopMoviesPath/series';
+const String desktopMovieMakerPath = '$desktopMoviesPath/makers';
+const String desktopMovieDirectorPath = '$desktopMoviesPath/directors';
 const String desktopActorsPath = '/desktop/library/actors';
 const String desktopTagsPath = '/desktop/library/tags';
 const String desktopMomentsPath = '/desktop/library/moments';
@@ -30,6 +32,7 @@ const String desktopClipCollectionsPath = '/desktop/library/clip-collections';
 const String desktopVideosPath = '/desktop/library/videos';
 const String desktopVideoCollectionsPath = '/desktop/library/video-collections';
 const String desktopRankingsPath = '/desktop/library/rankings';
+const String desktopSystemOverviewPath = '/desktop/system/overview';
 const String desktopActivityPath = '/desktop/system/activity';
 const String desktopDownloadTasksPath = '/desktop/system/download-tasks';
 const String desktopMediaPath = '/desktop/system/media';
@@ -43,11 +46,12 @@ const String desktopSystemDiagnosticsPath = '/desktop/system/diagnostics';
 const String desktopCastRemotePath = '/desktop/cast/remote';
 
 const String mobileOverviewPath = '/mobile/overview';
-const String mobileFollowPath = '$mobileOverviewPath/discover/follow';
-const String mobileDiscoverMoviesPath = '$mobileOverviewPath/discover/movies';
-const String mobileDiscoverMomentsPath = '$mobileOverviewPath/discover/moments';
+const String mobileDiscoverPath = '/mobile/discover';
+const String mobileFollowPath = '$mobileDiscoverPath/follow';
+const String mobileDiscoverMoviesPath = '$mobileDiscoverPath/movies';
+const String mobileDiscoverMomentsPath = '$mobileDiscoverPath/moments';
 const String mobileHotActressReleasesPath =
-    '$mobileOverviewPath/discover/hot-actress-releases';
+    '$mobileDiscoverPath/hot-actress-releases';
 const String mobileSystemOverviewPath = '/mobile/system/overview';
 const String mobileActivityPath = '/mobile/system/activity';
 const String mobileDownloadTasksPath = '/mobile/system/download-tasks';
@@ -67,6 +71,8 @@ const String mobileFavoritesPath = '/mobile/library/favorites';
 const String mobileRecentlyPlayedPath = '/mobile/library/recently-played';
 const String mobileRatingsPath = '/mobile/library/ratings';
 const String mobileMovieSeriesPathPrefix = '$mobileMoviesPath/series';
+const String mobileMovieMakerPath = '$mobileMoviesPath/makers';
+const String mobileMovieDirectorPath = '$mobileMoviesPath/directors';
 const String mobileActorsPath = '/mobile/library/actors';
 const String mobileTagsPath = '/mobile/library/tags';
 const String mobileClipJobsPath = '/mobile/library/clips/jobs';
@@ -81,6 +87,7 @@ const String mobileSettingsMediaLibrariesPath =
 const String mobileSettingsMediaTagsPath = '/mobile/settings/media-tags';
 const String mobileSettingsMetadataSourcesPath =
     '/mobile/settings/metadata-sources';
+const String mobileSettingsStrmExportPath = '/mobile/settings/strm-export';
 const String mobileSettingsPluginsPath = '/mobile/settings/plugins';
 const String mobileSettingsPluginMarketPath = '/mobile/settings/plugins/market';
 const String mobileSettingsDownloadersPath = '/mobile/settings/downloaders';

@@ -9,6 +9,7 @@ import 'package:sakuramedia/core/media/media_url_resolver.dart';
 import 'package:sakuramedia/core/media/playback_interleave.dart';
 import 'package:sakuramedia/core/media/playback_user_agent.dart';
 import 'package:sakuramedia/core/media/providers/player_subtitle_preference_provider.dart';
+import 'package:sakuramedia/features/activity/providers/server_capabilities_provider.dart';
 import 'package:sakuramedia/features/movies/data/movie_subtitle_dto.dart';
 import 'package:sakuramedia/features/player/providers/movie_player_provider.dart';
 import 'package:sakuramedia/features/player/widgets/movie_player_controls.dart';
@@ -21,7 +22,11 @@ import 'package:sakuramedia/features/player/widgets/movie_player_seek_preview.da
 import 'package:sakuramedia/features/player/widgets/movie_player_status_overlays.dart';
 import 'package:sakuramedia/features/player/widgets/movie_player_surface_support.dart';
 import 'package:sakuramedia/features/player/widgets/player_page_shell.dart';
+import 'package:sakuramedia/features/player/widgets/player_quick_actions.dart';
+import 'package:sakuramedia/features/shared/data/media_thumbnail_generation_state.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
+import 'package:sakuramedia/routes/app_route_paths.dart';
+import 'package:sakuramedia/routes/app_routes.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_toast.dart';
 import 'package:sakuramedia/widgets/base/media/video/initial_seek_guard.dart';
@@ -30,6 +35,7 @@ import 'package:sakuramedia/widgets/base/media/video/player_orientation_lock.dar
 import 'package:sakuramedia/widgets/base/media/video/player_screen_orientation.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_subtitle_view_configuration.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_system_controls.dart';
+import 'package:sakuramedia/widgets/base/media/video/sakura_desktop_video_controls.dart';
 import 'package:sakuramedia/widgets/base/media/video/throttling_player.dart';
 import 'package:sakuramedia/widgets/base/media/video/video_controls_theme.dart';
 
@@ -81,6 +87,8 @@ class MoviePlayerSurface extends ConsumerStatefulWidget {
 
 class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
   final ValueNotifier<bool> _isSurfaceReady = ValueNotifier<bool>(false);
+  final PlayerQuickActionController _quickActions =
+      PlayerQuickActionController();
   final List<StreamSubscription<dynamic>> _playerSubscriptions =
       <StreamSubscription<dynamic>>[];
 
@@ -90,7 +98,7 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
   late final MoviePlayerSubtitleCoordinator _subtitles;
   late final MoviePlayerPlaybackRateCoordinator _playbackRate;
   late final PlayerSystemControls _systemControls;
-  late final MoviePlayerResumePromptCoordinator _resumePrompt;
+  late final PlaybackResumePromptCoordinator _resumePrompt;
   late final MoviePlayerStartupSeekCoordinator _startupSeek;
   late final MoviePlayerInterleaveCoordinator _interleave;
 
@@ -128,7 +136,7 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
       readNativeProperty: createMediaKitNativePropertyReader(_player),
       originalUrl: widget.resolvedUrl,
     );
-    _resumePrompt = MoviePlayerResumePromptCoordinator()
+    _resumePrompt = PlaybackResumePromptCoordinator()
       ..addListener(_refreshState);
     _startupSeek = MoviePlayerStartupSeekCoordinator();
     _interleave = MoviePlayerInterleaveCoordinator()
@@ -236,6 +244,7 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
       ..removeListener(_refreshState)
       ..dispose();
     _subtitles.dispose();
+    _quickActions.dispose();
     _isSurfaceReady.dispose();
     _systemControls.resetBrightness();
     _player.dispose();
@@ -369,24 +378,16 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
     required String playbackAttemptId,
   }) async {
     final l10n = AppLocalizations.of(context);
-    var modeLabel = l10n.widgetMoviePlayerModeUnconfirmed;
-    try {
-      final response = await ref
-          .read(apiClientProvider)
-          .get(
-            '/media/playback-attempts/$playbackAttemptId',
-            receiveTimeout: const Duration(seconds: 5),
-          );
-      modeLabel = switch (response['mode']) {
-        'direct' => l10n.widgetMoviePlayerModeDirect,
-        'proxy' => l10n.widgetMoviePlayerModeProxy,
-        _ => l10n.widgetMoviePlayerModeUnconfirmed,
-      };
-    } catch (_) {
-      // 播放已成功，模式查询失败不影响播放器。
-    }
+    final label = await resolvePlaybackAttemptModeLabel(
+      apiClient: ref.read(apiClientProvider),
+      attemptId: playbackAttemptId,
+      l10n: l10n,
+      shouldContinue: () => mounted && requestId == _openRequestId,
+    );
     if (mounted && requestId == _openRequestId) {
-      _statsSampler.updatePlaybackModeLabel(modeLabel);
+      _statsSampler.updatePlaybackModeLabel(
+        label ?? l10n.widgetMoviePlayerModeUnconfirmed,
+      );
     }
   }
 
@@ -406,14 +407,14 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
     }
   }
 
-  Future<void> _resumePlayback(Duration position) async {
+  Future<void> _resumePlayback(Duration position) {
     _resumePrompt.markResumed();
-    try {
-      await _player.seek(position);
-      await _player.play();
-    } finally {
-      if (mounted) _playerNotifier?.resolveResumePrompt();
-    }
+    return resumePlaybackToPosition(
+      player: _player,
+      position: position,
+      onResolved: () => _playerNotifier?.resolveResumePrompt(),
+      isActive: () => mounted,
+    );
   }
 
   void _handleSurfaceSeekRequested(Duration position) {
@@ -540,6 +541,57 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
     }
   }
 
+  int _currentPlaybackSeconds() {
+    final liveSeconds = _player.state.position.inSeconds;
+    if (liveSeconds > 0) return liveSeconds;
+    return _playerNotifier?.currentPlaybackSeconds ?? 0;
+  }
+
+  MovieMediaThumbnailDto? _resolveCurrentThumbnail() {
+    final thumbnails = _playerState?.thumbnails;
+    if (thumbnails == null || thumbnails.isEmpty) return null;
+    final activeIndex =
+        _playerNotifier?.activeThumbnailIndexListenable.value ??
+        resolveActiveThumbnailIndex(thumbnails, _currentPlaybackSeconds());
+    if (activeIndex == null ||
+        activeIndex < 0 ||
+        activeIndex >= thumbnails.length) {
+      return null;
+    }
+    return thumbnails[activeIndex];
+  }
+
+  void _handleAddCurrentMoment() {
+    _quickActions.addCurrentMoment(
+      context: context,
+      ref: ref,
+      resolveThumbnail: _resolveCurrentThumbnail,
+      thumbnailGenerationState:
+          _playerState?.selectedMedia?.thumbnailGenerationState ??
+          MediaThumbnailGenerationState.unknown,
+    );
+  }
+
+  void _handleSearchCurrentFrame() {
+    final mobile = widget.useTouchOptimizedControls;
+    _quickActions.searchCurrentFrame(
+      context: context,
+      ref: ref,
+      resolvePlayer: () => _player,
+      resolveFallbackThumbnail: _resolveCurrentThumbnail,
+      routePath: mobile ? mobileImageSearchPath : desktopImageSearchPath,
+      resolveFallbackPath: () => AppPaths.moviePlayer(
+        movieNumber: widget.movieNumber,
+        mediaId: _playerState?.selectedMedia?.mediaId,
+        positionSeconds: _currentPlaybackSeconds(),
+        mobile: mobile,
+      ),
+      resolveFileNamePrefix: () =>
+          'movie_player_${widget.movieNumber}_${_currentPlaybackSeconds()}s',
+      resolveCurrentMovieNumber: () => widget.movieNumber,
+    );
+  }
+
   void _listenScopeChanges(MoviePlayerScope scope) {
     ref.listen(moviePlayerProvider(scope).select((s) => s.subtitleState), (
       previous,
@@ -629,6 +681,11 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
           compact: widget.compactControls,
         );
     final desktopTopControls = topControlsFor(includeInfo: true);
+    final quickActionControls = _quickActions.buildControls(
+      imageSearchEnabled: ref.watch(imageSearchEnabledProvider),
+      onAddMoment: _handleAddCurrentMoment,
+      onSearchFrame: _handleSearchCurrentFrame,
+    );
     final desktopBottomControls = buildMoviePlayerDesktopBottomControls(
       currentRate: _playbackRate.currentRate,
       hasExplicitSelection: _playbackRate.hasExplicitSelection,
@@ -636,6 +693,7 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
       subtitleStateListenable: _subtitles.stateListenable,
       isApplyingListenable: _subtitles.isApplyingListenable,
       onSubtitleSelected: _subtitles.select,
+      quickActions: quickActionControls.desktopButtons,
     );
     final reserveTopRightToggle = widget.mediaInfo != null;
     Future<void> applyOrientationLock() => applyPlayerOrientationLock(
@@ -648,6 +706,7 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
         systemControls: _systemControls,
         topControls: desktopTopControls,
         bottomControls: mobileBottomFor(includeDrawers: true),
+        primaryButtonBar: quickActionControls.mobilePrimaryButtonBar,
         reserveTopRightToggle: reserveTopRightToggle,
       ),
       fullscreen: buildMoviePlayerMobileControlsThemeData(
@@ -655,6 +714,7 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
         systemControls: _systemControls,
         topControls: topControlsFor(includeInfo: false),
         bottomControls: mobileBottomFor(includeDrawers: false),
+        primaryButtonBar: quickActionControls.mobilePrimaryButtonBar,
       ),
       child: MaterialDesktopVideoControlsTheme(
         normal: _desktopControlsTheme(
@@ -675,31 +735,35 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Video(
-                controller: _controller,
-                width: double.infinity,
-                height: double.infinity,
-                fit: BoxFit.fitWidth,
-                fill: backgroundColor,
-                subtitleViewConfiguration: buildPlayerSubtitleViewConfiguration(
-                  context: context,
-                  preference: subtitlePreference,
+              SakuraDesktopVideoControlsExtraShortcutsScope(
+                shortcuts: quickActionControls.shortcuts,
+                child: Video(
+                  controller: _controller,
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.fitWidth,
+                  fill: backgroundColor,
+                  subtitleViewConfiguration:
+                      buildPlayerSubtitleViewConfiguration(
+                        context: context,
+                        preference: subtitlePreference,
+                      ),
+                  controls: resolveMoviePlayerVideoControlsBuilder(
+                    useTouchOptimizedControls: widget.useTouchOptimizedControls,
+                    mobileControlsReady: _systemControlsReady,
+                  ),
+                  onEnterFullscreen: () async {
+                    if (!_player.state.playing) await _player.play();
+                    if (widget.useTouchOptimizedControls) {
+                      await applyOrientationLock();
+                    } else {
+                      await defaultEnterNativeFullscreen();
+                    }
+                  },
+                  onExitFullscreen: widget.useTouchOptimizedControls
+                      ? applyOrientationLock
+                      : defaultExitNativeFullscreen,
                 ),
-                controls: resolveMoviePlayerVideoControlsBuilder(
-                  useTouchOptimizedControls: widget.useTouchOptimizedControls,
-                  mobileControlsReady: _systemControlsReady,
-                ),
-                onEnterFullscreen: () async {
-                  if (!_player.state.playing) await _player.play();
-                  if (widget.useTouchOptimizedControls) {
-                    await applyOrientationLock();
-                  } else {
-                    await defaultEnterNativeFullscreen();
-                  }
-                },
-                onExitFullscreen: widget.useTouchOptimizedControls
-                    ? applyOrientationLock
-                    : defaultExitNativeFullscreen,
               ),
               if (_resumePrompt.isVisible && resumePosition != null)
                 PlaybackResumePromptOverlay(

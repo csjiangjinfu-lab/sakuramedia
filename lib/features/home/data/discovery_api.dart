@@ -46,4 +46,22 @@ class DiscoveryApi {
     final response = await _apiClient.get('/taste-profile');
     return TasteProfileDto.fromJson(response);
   }
+
+  Future<RoamResponseDto> roamDiscovery({
+    RoamScope scope = RoamScope.all,
+    int limit = 24,
+    int? seed,
+    List<int> excludeMovieIds = const <int>[],
+  }) async {
+    final response = await _apiClient.post(
+      '/discovery/roam',
+      data: <String, dynamic>{
+        'scope': scope.apiValue,
+        'limit': limit,
+        'seed': ?seed,
+        'exclude_movie_ids': excludeMovieIds,
+      },
+    );
+    return RoamResponseDto.fromJson(response);
+  }
 }

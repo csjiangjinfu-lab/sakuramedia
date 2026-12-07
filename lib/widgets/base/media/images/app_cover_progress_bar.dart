@@ -7,16 +7,16 @@ class AppCoverProgressBar extends StatelessWidget {
 
   final double ratio;
 
-  /// 进度条高度；默认取半档小间距。
+  /// 进度条高度；默认取 [AppComponentTokens.coverProgressBarHeight]。
   final double? height;
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.appSpacing;
-    final trackColor = context.appTextPalette.onMedia.withValues(alpha: 0.24);
+    final trackColor = context.appTextPalette.onMedia.withValues(alpha: 0.28);
+    final fillColor = Theme.of(context).colorScheme.primary;
     return IgnorePointer(
       child: SizedBox(
-        height: height ?? spacing.xs / 2,
+        height: height ?? context.appComponentTokens.coverProgressBarHeight,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -28,7 +28,7 @@ class AppCoverProgressBar extends StatelessWidget {
                 // ColoredBox 无 child 时按 constraints.smallest 取尺寸；
                 // 不给 heightFactor 会把高度压成 0。
                 heightFactor: 1,
-                child: ColoredBox(color: Theme.of(context).colorScheme.primary),
+                child: ColoredBox(color: fillColor),
               ),
             ),
           ],

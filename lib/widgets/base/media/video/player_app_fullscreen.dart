@@ -59,16 +59,19 @@ class PlayerAppFullscreenButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scope = PlayerAppFullscreenScope.maybeOf(context);
+    final l10n = appL10n(context);
     if (scope == null) {
-      return const MaterialFullscreenButton();
+      final tooltip = isFullscreen(context)
+          ? l10n.widgetMoviePlayerExitFullscreenShortcutTooltip
+          : l10n.widgetMoviePlayerEnterFullscreenShortcutTooltip;
+      return Tooltip(message: tooltip, child: const MaterialFullscreenButton());
     }
     final icon = Icon(
       scope.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
     );
-    final l10n = appL10n(context);
     final tooltip = scope.isFullscreen
-        ? l10n.baseExitFullscreen
-        : l10n.baseEnterFullscreen;
+        ? l10n.widgetMoviePlayerExitFullscreenShortcutTooltip
+        : l10n.widgetMoviePlayerEnterFullscreenShortcutTooltip;
     return MaterialDesktopCustomButton(
       onPressed: scope.onToggle,
       icon: Tooltip(message: tooltip, child: icon),
@@ -102,6 +105,26 @@ class PlayerAppFullscreenDoubleTap extends StatelessWidget {
     }
     return GestureDetector(onDoubleTap: scope.onToggle, child: child);
   }
+}
+
+/// 判断当前键盘焦点是否处于文本输入框或锚定浮层菜单内，避免全局播放快捷键抢占输入/收起操作。
+bool hasActiveTextInputOrAnchoredMenuFocus() {
+  final primary = FocusManager.instance.primaryFocus;
+  if (primary == null) {
+    return false;
+  }
+  if (primary.context?.findAncestorWidgetOfExactType<EditableText>() != null) {
+    return true;
+  }
+  for (FocusNode? node = primary; node != null; node = node.parent) {
+    if (node.debugLabel == 'AppGlassAnchoredMenu') {
+      return true;
+    }
+    if (node.context?.widget is EditableText) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// 各播放页复用的全屏状态机：持标记 + 窗口全屏 + Esc 退出。
@@ -159,6 +182,16 @@ mixin PlayerAppFullscreenStateMixin<T extends StatefulWidget> on State<T> {
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape &&
         isAppFullscreen) {
+      if (!mounted) {
+        return false;
+      }
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) {
+        return false;
+      }
+      if (hasActiveTextInputOrAnchoredMenuFocus()) {
+        return false;
+      }
       exitAppFullscreen();
       return true;
     }

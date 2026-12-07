@@ -8,6 +8,7 @@ import 'package:oktoast/oktoast.dart';
 import 'package:sakuramedia/core/platform/app_platform.dart';
 import 'package:sakuramedia/app/appearance_store.dart';
 import 'package:sakuramedia/app/first_login_performance_hint.dart';
+import 'package:sakuramedia/app/first_subscription_hint.dart';
 import 'package:sakuramedia/app/language/language_store.dart';
 import 'package:sakuramedia/app/language/providers/language_providers.dart';
 import 'package:sakuramedia/app/network_permission_hint.dart';
@@ -21,6 +22,7 @@ import 'package:sakuramedia/core/session/providers/session_store_provider.dart';
 import 'package:sakuramedia/core/session/session_store.dart';
 import 'package:sakuramedia/features/activity/providers/announcement_feed_provider.dart';
 import 'package:sakuramedia/features/activity/widgets/critical_announcement_host.dart';
+import 'package:sakuramedia/features/settings/providers/settings_providers.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/routes/app_route_paths.dart';
 import 'package:sakuramedia/routes/app_router.dart';
@@ -28,6 +30,7 @@ import 'package:sakuramedia/routes/routes_desktop.dart';
 import 'package:sakuramedia/routes/routes_mobile.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/media/images/app_image_fullscreen.dart';
+import 'package:sakuramedia/widgets/base/media/video/sakura_desktop_shortcut_help.dart';
 import 'package:sakuramedia/widgets/base/layout/surface/app_surface.dart';
 
 /// 允许发起拖拽滚动的指针类型集合(应用全局 [ScrollConfiguration] 使用)。
@@ -167,6 +170,7 @@ class _MyAppState extends State<MyApp> {
           announcementStateStoreProvider.overrideWithValue(
             _activeAnnouncementStateStore,
           ),
+          onboardingStoreProvider.overrideWithValue(_activeOnboardingStore),
         ],
         observers: widget.observers,
         child: AppPlatformScope(
@@ -200,10 +204,30 @@ class _SakuraApp extends ConsumerStatefulWidget {
 
 class _SakuraAppState extends ConsumerState<_SakuraApp>
     with WidgetsBindingObserver {
+  bool _playerShortcutsHintClaimed = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SakuraApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.onboardingStore != widget.onboardingStore) {
+      _playerShortcutsHintClaimed = false;
+    }
+  }
+
+  bool _claimPlayerShortcutsHint() {
+    if (_playerShortcutsHintClaimed ||
+        widget.onboardingStore.hasSeenPlayerShortcutsHint) {
+      return false;
+    }
+    _playerShortcutsHintClaimed = true;
+    unawaited(widget.onboardingStore.markPlayerShortcutsHintSeen());
+    return true;
   }
 
   @override
@@ -219,6 +243,17 @@ class _SakuraAppState extends ConsumerState<_SakuraApp>
     AppPlatform.desktop => desktopRootNavigatorKey,
     AppPlatform.mobile => mobileRootNavigatorKey,
   };
+
+  void _openDownloadSelectionPolicy() {
+    if (widget.platform == AppPlatform.mobile) {
+      widget.router.push(mobileSettingsDownloadSelectionPath);
+      return;
+    }
+    ref
+        .read(configurationTabRequestProvider.notifier)
+        .request('configuration-tab-download-selection');
+    widget.router.go(desktopConfigurationPath);
+  }
 
   @override
   void didChangePlatformBrightness() {
@@ -306,38 +341,49 @@ class _SakuraAppState extends ConsumerState<_SakuraApp>
               .read(announcementFeedProvider)
               .criticalUnacknowledged
               .isNotEmpty,
-          child: MaterialApp.router(
-            onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-            debugShowCheckedModeBanner: false,
-            locale: language.locale,
-            localizationsDelegates: <LocalizationsDelegate<dynamic>>[
-              AppLocalizations.delegate,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            theme: lightTheme,
-            darkTheme: darkTheme,
-            themeMode: appearance.themeMode,
-            routerConfig: widget.router,
-            builder: (context, child) {
-              final content = AppImageFullscreenHost(
-                child: ScrollConfiguration(
-                  behavior: const MaterialScrollBehavior().copyWith(
-                    dragDevices: kAppScrollDragDevices,
-                    scrollbars: false,
+          child: FirstSubscriptionHintHost(
+            onboardingStore: widget.onboardingStore,
+            platform: widget.platform,
+            navigatorKey: _rootNavigatorKey,
+            onOpenDownloadSelectionPolicy: _openDownloadSelectionPolicy,
+            child: MaterialApp.router(
+              onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
+              debugShowCheckedModeBanner: false,
+              locale: language.locale,
+              localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: lightTheme,
+              darkTheme: darkTheme,
+              themeMode: appearance.themeMode,
+              routerConfig: widget.router,
+              builder: (context, child) {
+                final content = AppImageFullscreenHost(
+                  child: ScrollConfiguration(
+                    behavior: const MaterialScrollBehavior().copyWith(
+                      dragDevices: kAppScrollDragDevices,
+                      scrollbars: false,
+                    ),
+                    child: child ?? const SizedBox.shrink(),
                   ),
-                  child: child ?? const SizedBox.shrink(),
-                ),
-              );
-              // Windows 无边框由 runner 原生实现，不需要 Dart 边缘热区。
-              // ignore: deprecated_member_use
-              return AppSurfaceStyleScope(
-                style: appearance.surfaceStyle,
-                child: MaterialUiCompatibilityBridge(
-                  child: OKToast(child: content),
-                ),
-              );
-            },
+                );
+                // Windows 无边框由 runner 原生实现，不需要 Dart 边缘热区。
+                // ignore: deprecated_member_use
+                return AppSurfaceStyleScope(
+                  style: appearance.surfaceStyle,
+                  child: MaterialUiCompatibilityBridge(
+                    child: OKToast(
+                      child: SakuraDesktopShortcutHintScope(
+                        claimHint: _claimPlayerShortcutsHint,
+                        child: content,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),

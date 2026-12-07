@@ -11,6 +11,7 @@ import 'package:sakuramedia/widgets/base/media/video/player_orientation_lock.dar
 import 'package:sakuramedia/widgets/base/media/video/player_screen_orientation.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_subtitle_view_configuration.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_system_controls.dart';
+import 'package:sakuramedia/widgets/base/media/video/sakura_desktop_video_controls.dart';
 import 'package:sakuramedia/widgets/base/media/video/video_controls_theme.dart';
 import 'package:sakuramedia/widgets/base/media/video/video_loading_indicator.dart';
 
@@ -38,6 +39,8 @@ class ThemedVideoPlayer extends ConsumerStatefulWidget {
     this.topControls = const <Widget>[],
     this.bottomControls = const <Widget>[],
     this.fullscreenBottomControls,
+    this.mobilePrimaryButtonBar,
+    this.extraKeyboardShortcuts,
     this.videoStateKey,
     this.displaySeekBar = true,
     this.guardInitialSeek = false,
@@ -63,6 +66,12 @@ class ThemedVideoPlayer extends ConsumerStatefulWidget {
   /// 不在该路由内、点了也看不到。需要「仅窗口态可用」的按钮时，传一份去掉该按钮的
   /// 列表给本参数，避免全屏里出现点了没反应的死按钮。
   final List<Widget>? fullscreenBottomControls;
+
+  /// 移动端中间控制层自定义按钮（默认沿用 media_kit 内置中央播控）。
+  final List<Widget>? mobilePrimaryButtonBar;
+
+  /// 桌面端合并进播放器默认快捷键的额外业务快捷键。
+  final Map<ShortcutActivator, VoidCallback>? extraKeyboardShortcuts;
 
   /// 透传给内部 [Video] 的 [GlobalKey<VideoState>]，用于进入/退出全屏、
   /// 定位视频区域（如锚定选集浮层）和重设字幕 padding。
@@ -103,12 +112,10 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
   int _firstFrameRequestId = 0;
   late bool _seekEnabled;
   bool _initialFrameReady = false;
-  bool _resumePromptVisible = false;
+  late final PlaybackResumePromptCoordinator _resumePrompt;
   late final PlayerSystemControls _systemControls;
   bool _systemControlsReady = false;
   StreamSubscription<Duration>? _positionSubscription;
-  Duration? _lastPromptPosition;
-  DateTime? _lastPromptPositionAt;
 
   /// 调用方传普通 Key 时仍需要一个 GlobalKey 才能重设媒体库的字幕 padding。
   final GlobalKey<VideoState> _fallbackVideoStateKey = GlobalKey<VideoState>();
@@ -117,6 +124,8 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
   void initState() {
     super.initState();
     _systemControls = PlayerSystemControls();
+    _resumePrompt = PlaybackResumePromptCoordinator()
+      ..beginSession(hasResumePosition: widget.resumePosition != null);
     _seekEnabled = !widget.guardInitialSeek;
     _initializeSystemControls();
     _attachPositionMonitor();
@@ -140,7 +149,9 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
         oldWidget.guardInitialSeek != widget.guardInitialSeek) {
       _seekEnabled = !widget.guardInitialSeek;
       _initialFrameReady = false;
-      _resumePromptVisible = false;
+      _resumePrompt.beginSession(
+        hasResumePosition: widget.resumePosition != null,
+      );
       _attachPositionMonitor();
       _armFirstFrameIndicator();
       _armInitialSeekGuard();
@@ -152,9 +163,12 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
     }
     if (oldWidget.resumePosition != widget.resumePosition) {
       if (widget.resumePosition == null) {
-        _resumePromptVisible = false;
-      } else if (_seekEnabled) {
-        _showResumePrompt();
+        _resumePrompt.cancel();
+      } else {
+        _resumePrompt.rearm(
+          surfaceReady: _seekEnabled,
+          currentPosition: widget.videoController.player.state.position,
+        );
       }
     }
   }
@@ -164,6 +178,7 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
     _guardRequestId++;
     _firstFrameRequestId++;
     _positionSubscription?.cancel();
+    _resumePrompt.dispose();
     unawaited(_systemControls.resetBrightness());
     super.dispose();
   }
@@ -221,53 +236,27 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
         }
         setState(() {
           _seekEnabled = true;
-          if (widget.resumePosition != null) {
-            _showResumePrompt(notify: false);
+          if (widget.resumePosition != null && !_resumePrompt.isResolved) {
+            _resumePrompt.show(player.state.position);
           }
         });
       }),
     );
   }
 
-  void _showResumePrompt({bool notify = true}) {
-    _resumePromptVisible = true;
-    _lastPromptPosition = widget.videoController.player.state.position;
-    _lastPromptPositionAt = DateTime.now();
-    if (notify && mounted) {
-      setState(() {});
-    }
-  }
-
   void _handlePositionChanged(Duration position) {
-    if (!_resumePromptVisible) {
-      return;
-    }
-    final previousPosition = _lastPromptPosition;
-    final previousAt = _lastPromptPositionAt;
-    final now = DateTime.now();
-    _lastPromptPosition = position;
-    _lastPromptPositionAt = now;
-    if (previousPosition == null || previousAt == null) {
-      return;
-    }
-
-    final elapsedMilliseconds = now.difference(previousAt).inMilliseconds;
-    final rate = widget.videoController.player.state.rate;
-    final expectedForwardMilliseconds =
-        (elapsedMilliseconds * rate).round() + 2000;
-    final deltaMilliseconds =
-        position.inMilliseconds - previousPosition.inMilliseconds;
-    if (deltaMilliseconds < -2000 ||
-        deltaMilliseconds > expectedForwardMilliseconds) {
-      _resolveResumePrompt();
+    if (_resumePrompt.onPosition(
+      position,
+      playbackRate: widget.videoController.player.state.rate,
+    )) {
+      if (mounted) setState(() {});
+      widget.onResumePromptResolved?.call();
     }
   }
 
   void _resolveResumePrompt() {
-    if (!_resumePromptVisible) {
-      return;
-    }
-    setState(() => _resumePromptVisible = false);
+    if (!_resumePrompt.resolve()) return;
+    if (mounted) setState(() {});
     widget.onResumePromptResolved?.call();
   }
 
@@ -277,18 +266,16 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
       _resolveResumePrompt();
       return;
     }
-    setState(() => _resumePromptVisible = false);
-    final player = widget.videoController.player;
-    unawaited(() async {
-      try {
-        await player.seek(position);
-        await player.play();
-      } finally {
-        if (mounted) {
-          widget.onResumePromptResolved?.call();
-        }
-      }
-    }());
+    _resumePrompt.markResumed();
+    setState(() {});
+    unawaited(
+      resumePlaybackToPosition(
+        player: widget.videoController.player,
+        position: position,
+        onResolved: () => widget.onResumePromptResolved?.call(),
+        isActive: () => mounted,
+      ),
+    );
   }
 
   Future<void> _applyOrientationLock() {
@@ -335,6 +322,7 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
       systemControls: _systemControls,
       topControls: widget.topControls,
       bottomControls: widget.bottomControls,
+      primaryButtonBar: widget.mobilePrimaryButtonBar,
       displaySeekBar: widget.displaySeekBar,
       seekEnabled: _seekEnabled,
       showBufferingIndicator: showBufferingIndicator,
@@ -345,6 +333,7 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
       systemControls: _systemControls,
       topControls: widget.topControls,
       bottomControls: fullscreenBottom,
+      primaryButtonBar: widget.mobilePrimaryButtonBar,
       displaySeekBar: widget.displaySeekBar,
       seekEnabled: _seekEnabled,
       showBufferingIndicator: showBufferingIndicator,
@@ -369,6 +358,13 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
           ? _applyOrientationLock
           : defaultExitNativeFullscreen,
     );
+    final extraShortcuts = widget.extraKeyboardShortcuts;
+    final videoChild = extraShortcuts == null || extraShortcuts.isEmpty
+        ? videoSurface
+        : SakuraDesktopVideoControlsExtraShortcutsScope(
+            shortcuts: extraShortcuts,
+            child: videoSurface,
+          );
     return MaterialVideoControlsTheme(
       normal: mobileThemeData,
       fullscreen: mobileFullscreenThemeData,
@@ -380,7 +376,7 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
           children: [
             IgnorePointer(
               ignoring: widget.guardInitialSeek && !_seekEnabled,
-              child: videoSurface,
+              child: videoChild,
             ),
             if (!_initialFrameReady)
               IgnorePointer(
@@ -390,7 +386,7 @@ class _ThemedVideoPlayerState extends ConsumerState<ThemedVideoPlayer> {
                   ),
                 ),
               ),
-            if (_resumePromptVisible && widget.resumePosition != null)
+            if (_resumePrompt.isVisible && widget.resumePosition != null)
               PlaybackResumePromptOverlay(
                 position: widget.resumePosition!,
                 onResume: _resumePlayback,

@@ -11,6 +11,7 @@ import 'package:sakuramedia/core/media/playback_resume_policy.dart';
 import 'package:sakuramedia/core/network/api_error_message.dart';
 import 'package:sakuramedia/features/player/providers/playback_heartbeat_service.dart';
 import 'package:sakuramedia/core/session/providers/session_store_provider.dart';
+import 'package:sakuramedia/features/activity/providers/server_capabilities_provider.dart';
 import 'package:sakuramedia/features/media/data/media_api.dart';
 import 'package:sakuramedia/features/movies/data/movie_detail_dto.dart';
 import 'package:sakuramedia/features/movies/data/movie_subtitle_dto.dart';
@@ -19,16 +20,20 @@ import 'package:sakuramedia/features/player/widgets/media_playback_info_button.d
 import 'package:sakuramedia/features/player/widgets/movie_player_back_overlay.dart';
 import 'package:sakuramedia/features/player/widgets/movie_player_controls.dart';
 import 'package:sakuramedia/features/player/widgets/player_page_shell.dart';
+import 'package:sakuramedia/features/player/widgets/player_quick_actions.dart';
 import 'package:sakuramedia/features/player/widgets/single_media_player_host.dart';
 import 'package:sakuramedia/features/player/widgets/thumbnail_clip_selection_section.dart';
+import 'package:sakuramedia/features/shared/data/media_thumbnail_generation_state.dart';
 import 'package:sakuramedia/features/videos/data/video_dto.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/routes/app_route_paths.dart';
+import 'package:sakuramedia/routes/app_routes.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_error_state.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_app_fullscreen.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_orientation_lock.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_viewport.dart';
 import 'package:sakuramedia/widgets/base/media/video/themed_video_player.dart';
+import 'package:sakuramedia/widgets/base/media/video/video_controls_theme.dart';
 import 'package:sakuramedia/widgets/base/media/video/video_loading_indicator.dart';
 
 /// 独立视频播放页（桌面 / 移动双端共用）。
@@ -54,6 +59,8 @@ class VideoPlayerPage extends ConsumerStatefulWidget {
 
 class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   final ValueNotifier<int?> _activeThumbnailIndex = ValueNotifier<int?>(null);
+  final PlayerQuickActionController _quickActions =
+      PlayerQuickActionController();
 
   /// 本页是否启动了全局心跳；只有启动过的页面才有权 stop()，
   /// 否则别的 Tab 里仍在播放的页面会被本页的暂停/销毁误清。
@@ -108,6 +115,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     _playingSubscription?.cancel();
     _progressController.flush();
     _progressController.dispose();
+    _quickActions.dispose();
     _activeThumbnailIndex.dispose();
     super.dispose();
   }
@@ -273,6 +281,49 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     allowNavigatorFallback: true,
   );
 
+  int _currentPlaybackSeconds() {
+    final liveSeconds = _player?.state.position.inSeconds ?? 0;
+    if (liveSeconds > 0) return liveSeconds;
+    return _progressController.currentPlaybackSeconds;
+  }
+
+  MovieMediaThumbnailDto? _resolveCurrentThumbnail() {
+    if (_thumbnails.isEmpty) return null;
+    final index =
+        _activeThumbnailIndex.value ??
+        resolveActiveThumbnailIndex(_thumbnails, _currentPlaybackSeconds());
+    if (index == null || index < 0 || index >= _thumbnails.length) return null;
+    return _thumbnails[index];
+  }
+
+  void _handleAddCurrentMoment() {
+    _quickActions.addCurrentMoment(
+      context: context,
+      ref: ref,
+      resolveThumbnail: _resolveCurrentThumbnail,
+      thumbnailGenerationState:
+          _media?.thumbnailGenerationState ??
+          MediaThumbnailGenerationState.unknown,
+    );
+  }
+
+  void _handleSearchCurrentFrame() {
+    _quickActions.searchCurrentFrame(
+      context: context,
+      ref: ref,
+      resolvePlayer: () => _player,
+      resolveFallbackThumbnail: _resolveCurrentThumbnail,
+      routePath: _imageSearchRoutePath,
+      resolveFallbackPath: () => AppPaths.videoPlayer(
+        videoId: widget.videoId,
+        positionSeconds: _currentPlaybackSeconds(),
+        mobile: widget.mobile,
+      ),
+      resolveFileNamePrefix: () =>
+          'video_player_${widget.videoId}_${_currentPlaybackSeconds()}s',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -332,6 +383,11 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     final l10n = AppLocalizations.of(context);
     final title = _title.trim();
     final compactBottomControls = isPortrait || compactTopControls;
+    final quickActionControls = _quickActions.buildControls(
+      imageSearchEnabled: ref.watch(imageSearchEnabledProvider),
+      onAddMoment: _handleAddCurrentMoment,
+      onSearchFrame: _handleSearchCurrentFrame,
+    );
     return ThemedVideoPlayer(
       videoController: videoController,
       useTouchOptimizedControls: widget.mobile,
@@ -341,6 +397,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       onResumePromptResolved: _resolveResumePrompt,
       playbackSessionKey: widget.videoId,
       orientationLock: orientationLock,
+      mobilePrimaryButtonBar: quickActionControls.mobilePrimaryButtonBar,
+      extraKeyboardShortcuts: quickActionControls.shortcuts,
       topControls: [
         ...buildMoviePlayerTopControls(
           movieNumber: title.isEmpty ? l10n.videoFallbackTitle : title,
@@ -353,12 +411,18 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
         ),
       ],
       bottomControls: <Widget>[
-        const MaterialPlayOrPauseButton(),
+        if (widget.mobile)
+          const MaterialPlayOrPauseButton()
+        else
+          const SakuraDesktopPlayOrPauseButton(),
         if (!widget.mobile && !compactBottomControls)
-          const MaterialDesktopVolumeButton(),
+          const SakuraDesktopVolumeButton(),
         const MaterialPositionIndicator(),
         const Spacer(),
-        if (!widget.mobile) const PlayerAppFullscreenButton(),
+        if (!widget.mobile) ...[
+          ...quickActionControls.desktopButtons,
+          const PlayerAppFullscreenButton(),
+        ],
       ],
     );
   }
@@ -368,6 +432,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       valueListenable: _activeThumbnailIndex,
       builder: (context, activeIndex, _) {
         return ThumbnailClipSelectionSection(
+          showUsageHint: true,
           state: ThumbnailSectionState(
             thumbnails: _thumbnails,
             isLoading: _isThumbnailLoading,
@@ -376,6 +441,9 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
             activeIndex: activeIndex,
             isScrollLocked: _isThumbnailScrollLocked,
             usesAutoColumns: !_hasManualThumbnailColumnOverride,
+            thumbnailGenerationState:
+                _media?.thumbnailGenerationState ??
+                MediaThumbnailGenerationState.unknown,
           ),
           onAutoColumnsResolved: (columns) {
             if (mounted &&

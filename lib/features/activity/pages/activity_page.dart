@@ -1,14 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sakuramedia/core/network/api_error_message.dart';
-import 'package:sakuramedia/core/network/api_exception.dart';
 import 'package:sakuramedia/features/activity/data/activity_dto.dart';
 import 'package:sakuramedia/features/activity/providers/activity_center_provider.dart';
 import 'package:sakuramedia/features/activity/widgets/activity_executable_jobs_section.dart';
+import 'package:sakuramedia/features/activity/widgets/activity_job_trigger.dart';
+import 'package:sakuramedia/features/activity/widgets/activity_live_queue_panel.dart';
 import 'package:sakuramedia/features/activity/widgets/activity_placeholders.dart';
 import 'package:sakuramedia/features/activity/widgets/activity_task_filter_bar.dart';
+import 'package:sakuramedia/features/activity/widgets/activity_task_format.dart';
 import 'package:sakuramedia/features/activity/widgets/activity_task_run_card.dart';
 import 'package:sakuramedia/features/activity/widgets/job_params_dialog.dart';
+import 'package:sakuramedia/features/settings/providers/plugins_provider.dart';
 import 'package:sakuramedia/features/shared/providers/paged_async_notifier.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/theme.dart';
@@ -17,16 +20,17 @@ import 'package:sakuramedia/widgets/base/feedback/app_error_state.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_filter_result_loading_overlay.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_filter_update_bar.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_skeletonizer.dart';
-import 'package:sakuramedia/widgets/base/feedback/app_toast.dart';
+import 'package:sakuramedia/widgets/base/forms/app_segmented_control.dart';
 import 'package:sakuramedia/widgets/base/interaction/refresh/app_page_refresh_scope.dart';
+import 'package:sakuramedia/widgets/base/layout/cards/app_pill.dart';
+import 'package:sakuramedia/widgets/base/layout/cards/app_settings_group.dart';
 import 'package:sakuramedia/widgets/base/layout/keep_alive_page.dart';
 import 'package:sakuramedia/widgets/base/layout/scrolling/app_bottom_safe_area_sliver.dart';
 import 'package:sakuramedia/widgets/base/layout/scrolling/app_fixed_header_layout.dart';
 import 'package:sakuramedia/widgets/base/layout/scrolling/app_paged_load_more_footer.dart';
 import 'package:sakuramedia/widgets/base/layout/scrolling/app_paged_load_more_scope.dart';
-import 'package:sakuramedia/widgets/base/navigation/app_tab_bar.dart';
 
-/// 任务中心：概览（活动任务 + 可执行任务）与任务历史两个 Tab。
+/// 任务中心：概览（实时队列 + 可执行任务）与按日分组的任务历史两个视图。
 class DesktopActivityPage extends ConsumerStatefulWidget {
   const DesktopActivityPage({super.key});
 
@@ -37,12 +41,29 @@ class DesktopActivityPage extends ConsumerStatefulWidget {
 
 class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
     with SingleTickerProviderStateMixin {
-  late final _tabController = TabController(length: 2, vsync: this);
+  late final _tabController = TabController(length: 2, vsync: this)
+    ..addListener(_handleTabChange);
   final _overviewScrollController = ScrollController();
   final _historyScrollController = ScrollController();
+  int _selectedTabIndex = 0;
   bool? _isPageVisible;
 
   ActivityCenter get _notifier => ref.read(activityCenterProvider.notifier);
+
+  void _handleTabChange() {
+    if (_tabController.index != _selectedTabIndex && mounted) {
+      setState(() => _selectedTabIndex = _tabController.index);
+    }
+  }
+
+  void _selectTab(int index) {
+    if (_tabController.index != index) {
+      _tabController.animateTo(index);
+    }
+    if (_selectedTabIndex != index) {
+      setState(() => _selectedTabIndex = index);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -62,7 +83,9 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabController
+      ..removeListener(_handleTabChange)
+      ..dispose();
     _overviewScrollController.dispose();
     _historyScrollController.dispose();
     super.dispose();
@@ -70,33 +93,18 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
 
   Future<void> _triggerJob(JobMetadataDto job) async {
     final l10n = AppLocalizations.of(context);
-    try {
-      Map<String, dynamic>? params;
-      if (job.paramsSchema != null) {
-        params = await showJobParamsDialog(context, job: job);
-        if (!mounted || params == null) return;
-      }
-      await _notifier.triggerJob(job.taskKey, params: params);
-      if (mounted) {
-        showToast(l10n.activityJobSubmitted, tone: AppToastTone.success);
-      }
-    } catch (error) {
-      if (!mounted) return;
-      if (error is ApiException &&
-          error.statusCode == 409 &&
-          error.error?.code == 'task_conflict') {
-        showToast(l10n.activityJobAlreadyRunning, tone: AppToastTone.info);
-        return;
-      }
-      showToast(
-        apiErrorMessage(
-          error,
-          fallback: l10n.activityJobSubmitFailed,
-          l10n: l10n,
-        ),
-        tone: AppToastTone.error,
-      );
+    Map<String, dynamic>? params;
+    if (job.paramsSchema != null) {
+      params = await showJobParamsDialog(context, job: job);
+      if (!mounted || params == null) return;
     }
+    await triggerActivityJobWithToast(
+      context,
+      trigger: () => _notifier.triggerJob(job.taskKey, params: params),
+      successMessage: l10n.activityJobSubmitted,
+      conflictMessage: l10n.activityJobAlreadyRunning,
+      failureFallback: l10n.activityJobSubmitFailed,
+    );
   }
 
   @override
@@ -105,10 +113,11 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
       activityCenterProvider.select((async) {
         final s = async.value;
         return (
-          filterUpdate: s?.taskFilterUpdate ?? const FilterUpdateState.idle(),
-          hasTaskItems: s?.taskRuns.isNotEmpty ?? false,
-          isInitialLoading: async.isLoading || (s?.isInitialLoading ?? false),
-          initialError: s?.initialErrorMessage,
+          filterUpdate:
+              s?.taskPaged.filterUpdate ?? const FilterUpdateState.idle(),
+          hasTaskItems: s?.taskPaged.items.isNotEmpty ?? false,
+          isInitialLoading: async.isLoading && !async.hasValue,
+          initialError: async.hasError && !async.hasValue ? async.error : null,
         );
       }),
     );
@@ -127,26 +136,16 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
       }
     });
 
-    final l10n = AppLocalizations.of(context);
     return AppPageRefreshScope(
       onRefresh: _notifier.refreshAll,
       child: Column(
         key: const Key('desktop-activity-page'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppTabBar(
-            key: const Key('activity-tabs'),
-            controller: _tabController,
-            tabs: [
-              Tab(
-                key: const Key('activity-tab-overview'),
-                text: l10n.activityTabOverview,
-              ),
-              Tab(
-                key: const Key('activity-tab-history'),
-                text: l10n.activityTabHistory,
-              ),
-            ],
+          _ActivityCommandBar(
+            selectedTabIndex: _selectedTabIndex,
+            isInitialLoading: pageView.isInitialLoading,
+            onTabChanged: _selectTab,
           ),
           SizedBox(height: context.appSpacing.lg),
           Expanded(
@@ -177,7 +176,7 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
   Widget _buildOverviewTab(
     BuildContext context, {
     required bool isInitialLoading,
-    required String? initialError,
+    required Object? initialError,
   }) {
     return AppKeepAlive(
       child: CustomScrollView(
@@ -187,7 +186,10 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
           if (initialError != null)
             _buildInitialErrorSliver(context, initialError)
           else ...[
-            _ActiveRunsSliver(isInitialLoading: isInitialLoading),
+            ActivityLiveQueueSliver(
+              isInitialLoading: isInitialLoading,
+              onViewHistory: () => _selectTab(1),
+            ),
             ActivityExecutableJobsSliver(
               isInitialLoading: isInitialLoading,
               onTriggerJob: _triggerJob,
@@ -202,7 +204,7 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
   Widget _buildHistoryTab(
     BuildContext context, {
     required bool isInitialLoading,
-    required String? initialError,
+    required Object? initialError,
     required FilterUpdateState filterUpdate,
     required bool hasTaskItems,
   }) {
@@ -228,7 +230,11 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
           hasPreviousItems: hasTaskItems,
           child: AppPagedLoadMoreScope(
             canLoadMore: () =>
-                ref.read(activityCenterProvider).value?.canAutoLoadMoreTasks ??
+                ref
+                    .read(activityCenterProvider)
+                    .value
+                    ?.taskPaged
+                    .canAutoLoadMore ??
                 false,
             onLoadMore: _notifier.loadMoreTasks,
             child: CustomScrollView(
@@ -250,7 +256,7 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
     );
   }
 
-  Widget _buildInitialErrorSliver(BuildContext context, String message) {
+  Widget _buildInitialErrorSliver(BuildContext context, Object error) {
     final l10n = AppLocalizations.of(context);
     return SliverToBoxAdapter(
       child: Column(
@@ -261,7 +267,11 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
           AppErrorState(
             key: const Key('activity-initial-error'),
             title: l10n.baseActionFailed,
-            message: message,
+            message: apiErrorMessage(
+              error,
+              fallback: l10n.errorActivityLoadFailed,
+              l10n: l10n,
+            ),
             onRetry: _notifier.reloadAll,
             retryKey: const Key('activity-initial-retry-button'),
           ),
@@ -271,58 +281,130 @@ class _DesktopActivityPageState extends ConsumerState<DesktopActivityPage>
   }
 }
 
-class _ActiveRunsSliver extends ConsumerWidget {
-  const _ActiveRunsSliver({required this.isInitialLoading});
+class _ActivityCommandBar extends ConsumerWidget {
+  const _ActivityCommandBar({
+    required this.selectedTabIndex,
+    required this.isInitialLoading,
+    required this.onTabChanged,
+  });
 
+  final int selectedTabIndex;
   final bool isInitialLoading;
+  final ValueChanged<int> onTabChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final List<TaskRunDto> runs;
-    final int? highlightedId;
-    if (isInitialLoading) {
-      runs = taskRunPlaceholders(count: 2, l10n: l10n);
-      highlightedId = null;
-    } else {
-      final view = ref.watch(
-        activityCenterProvider.select(
-          (v) => (
-            runs: v.value?.activeTaskRuns ?? const <TaskRunDto>[],
-            highlightedId: v.value?.highlightedTaskRunId,
-          ),
-        ),
-      );
-      runs = view.runs;
-      highlightedId = view.highlightedId;
-    }
-    if (runs.isEmpty) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
-    }
-
     final spacing = context.appSpacing;
-    final section = SliverToBoxAdapter(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l10n.activityActiveTasks, style: context.appText.bodyBold),
-          SizedBox(height: spacing.lg),
-          for (var i = 0; i < runs.length; i++) ...[
-            RepaintBoundary(
-              child: ActivityTaskRunCard(
-                taskRun: runs[i],
-                highlighted: highlightedId == runs[i].id,
-              ),
-            ),
-            if (i < runs.length - 1) SizedBox(height: spacing.md),
-          ],
-          SizedBox(height: spacing.xl),
-        ],
-      ),
+    final statsEnabled = ref.watch(statsFeaturesEnabledProvider);
+    final telemetry = ref.watch(
+      activityCenterProvider.select((async) {
+        final s = async.value;
+        if (s == null) {
+          return (activeCount: 0, attentionCount: 0, totalJobs: 0);
+        }
+        final jobs = visibleActivityJobs(s.jobs, statsEnabled: statsEnabled);
+        return (
+          activeCount: s.activeTaskRuns.length,
+          attentionCount: jobs.where((job) => job.needsAttention).length,
+          totalJobs: jobs.length,
+        );
+      }),
     );
-    return isInitialLoading
-        ? AppSkeletonizer.sliver(enabled: true, child: section)
-        : section;
+
+    final switcher = AppSegmentedControl<int>(
+      key: const Key('activity-tabs'),
+      selected: selectedTabIndex,
+      onChanged: onTabChanged,
+      size: AppSegmentedSize.regular,
+      layout: AppSegmentedLayout.scrollable,
+      items: [
+        AppSegmentedItem<int>(
+          value: 0,
+          key: const Key('activity-tab-overview'),
+          icon: const Icon(Icons.bolt_rounded),
+          label: l10n.activityTabOverview,
+        ),
+        AppSegmentedItem<int>(
+          value: 1,
+          key: const Key('activity-tab-history'),
+          icon: const Icon(Icons.history_rounded),
+          label: l10n.activityTabHistory,
+        ),
+      ],
+    );
+
+    final hasTelemetry =
+        !isInitialLoading &&
+        (telemetry.activeCount > 0 ||
+            telemetry.attentionCount > 0 ||
+            telemetry.totalJobs > 0);
+    final dotSize = spacing.xs + spacing.xs / 2;
+
+    final telemetryStrip = hasTelemetry
+        ? Wrap(
+            key: const Key('activity-command-telemetry'),
+            spacing: spacing.sm,
+            runSpacing: spacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (telemetry.activeCount > 0)
+                AppPill(
+                  label: l10n.activityStatusRunningCount(telemetry.activeCount),
+                  tone: AppPillTone.info,
+                  size: AppPillSize.prominent,
+                  emphasis: AppPillEmphasis.medium,
+                  leading: Container(
+                    width: dotSize,
+                    height: dotSize,
+                    decoration: BoxDecoration(
+                      color: context.appTextPalette.info,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              if (telemetry.attentionCount > 0)
+                AppPill(
+                  label: l10n.activityStatusAttentionCount(
+                    telemetry.attentionCount,
+                  ),
+                  tone: AppPillTone.error,
+                  size: AppPillSize.prominent,
+                  emphasis: AppPillEmphasis.medium,
+                  leading: const Icon(Icons.error_outline_rounded),
+                ),
+              if (telemetry.totalJobs > 0)
+                Padding(
+                  padding: EdgeInsets.only(left: spacing.xs),
+                  child: Text(
+                    l10n.activityTotalJobsCount(telemetry.totalJobs),
+                    style: context.appText.captionMuted,
+                  ),
+                ),
+            ],
+          )
+        : null;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 600) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              switcher,
+              if (telemetryStrip != null) ...[
+                SizedBox(height: spacing.sm),
+                telemetryStrip,
+              ],
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [switcher, const Spacer(), ?telemetryStrip],
+        );
+      },
+    );
   }
 }
 
@@ -342,7 +424,7 @@ class _HistoryRunsSliver extends ConsumerWidget {
       );
       return AppSkeletonizer.sliver(
         enabled: true,
-        child: _buildList(context, placeholders, highlightedId: null),
+        child: _buildGroupedList(context, placeholders, highlightedId: null),
       );
     }
 
@@ -350,9 +432,9 @@ class _HistoryRunsSliver extends ConsumerWidget {
       activityCenterProvider.select((v) {
         final s = v.value;
         return (
-          runs: s?.taskRuns ?? const <TaskRunDto>[],
+          runs: s?.taskPaged.items ?? const <TaskRunDto>[],
           highlightedId: s?.highlightedTaskRunId,
-          filterFailed: s?.taskFilterUpdate.hasFailed ?? false,
+          filterFailed: s?.taskPaged.filterUpdate.hasFailed ?? false,
         );
       }),
     );
@@ -363,33 +445,119 @@ class _HistoryRunsSliver extends ConsumerWidget {
             : AppEmptyState(message: l10n.activityEmptyTasksFiltered),
       );
     }
-    return _buildList(context, view.runs, highlightedId: view.highlightedId);
+    return _buildGroupedList(
+      context,
+      view.runs,
+      highlightedId: view.highlightedId,
+    );
   }
 
-  Widget _buildList(
+  Widget _buildGroupedList(
     BuildContext context,
     List<TaskRunDto> runs, {
     required int? highlightedId,
   }) {
-    final spacing = context.appSpacing.md;
+    final l10n = AppLocalizations.of(context);
+    final spacing = context.appSpacing;
+    final groups = _groupConsecutiveRunsByDay(runs);
+    final dividerIndent = spacing.lg + spacing.xxl + spacing.md;
+
     return SliverList(
       delegate: SliverChildBuilderDelegate(
-        (context, index) => Padding(
-          padding: EdgeInsets.only(
-            bottom: index == runs.length - 1 ? 0 : spacing,
-          ),
-          child: RepaintBoundary(
-            child: ActivityTaskRunCard(
-              taskRun: runs[index],
-              highlighted: highlightedId == runs[index].id,
+        (context, index) {
+          final group = groups[index];
+          final dateTitle = group.day == null
+              ? l10n.activityTimeUnknown
+              : activityDateGroupLabel(group.day!, l10n);
+          final failedCount = group.runs
+              .where((r) => r.state == 'failed')
+              .length;
+          final warningCount = group.runs
+              .where((r) => r.state != 'failed' && r.hasWarning)
+              .length;
+          final metaParts = <String>[
+            l10n.activityHistoryGroupCount(group.runs.length),
+            if (failedCount > 0) l10n.activityHistoryFailedCount(failedCount),
+            if (warningCount > 0)
+              l10n.activityHistoryWarningCount(warningCount),
+          ];
+
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: index == groups.length - 1 ? 0 : spacing.xl,
             ),
-          ),
-        ),
-        childCount: runs.length,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: spacing.xs,
+                    right: spacing.xs,
+                    bottom: spacing.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          dateTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.appText.captionMid.copyWith(
+                            color: context.appTextPalette.secondary,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: spacing.md),
+                      Text(
+                        metaParts.join(' · '),
+                        style: context.appText.captionMuted,
+                      ),
+                    ],
+                  ),
+                ),
+                AppSettingsGroup(
+                  dividerIndent: dividerIndent,
+                  children: [
+                    for (final run in group.runs)
+                      RepaintBoundary(
+                        child: ActivityTaskRunCard(
+                          taskRun: run,
+                          highlighted: highlightedId == run.id,
+                          embedded: true,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+        childCount: groups.length,
         addAutomaticKeepAlives: false,
       ),
     );
   }
+}
+
+class _HistoryDayGroup {
+  const _HistoryDayGroup({required this.day, required this.runs});
+
+  final DateTime? day;
+  final List<TaskRunDto> runs;
+}
+
+/// 保持后端排序顺序不变，仅把相邻的同一自然日记录合并成日分组卡片。
+List<_HistoryDayGroup> _groupConsecutiveRunsByDay(List<TaskRunDto> runs) {
+  final groups = <_HistoryDayGroup>[];
+  for (final run in runs) {
+    final day = activityDayKey(activityTaskRunTimestamp(run));
+    if (groups.isNotEmpty && groups.last.day == day) {
+      groups.last.runs.add(run);
+    } else {
+      groups.add(_HistoryDayGroup(day: day, runs: <TaskRunDto>[run]));
+    }
+  }
+  return groups;
 }
 
 class _HistoryLoadMoreFooterSliver extends ConsumerWidget {
@@ -399,14 +567,14 @@ class _HistoryLoadMoreFooterSliver extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final footer = ref.watch(
       activityCenterProvider.select((v) {
-        final s = v.value;
-        if ((s?.taskRuns.isEmpty ?? true) &&
-            (s?.taskFilterUpdate.hasFailed ?? false)) {
+        final paged = v.value?.taskPaged;
+        if ((paged?.items.isEmpty ?? true) &&
+            (paged?.filterUpdate.hasFailed ?? false)) {
           return null;
         }
         return (
-          isLoading: s?.isLoadingMoreTasks ?? false,
-          errorMessage: s?.taskLoadMoreErrorMessage,
+          isLoading: paged?.isLoadingMore ?? false,
+          errorMessage: paged?.loadMoreErrorMessage,
         );
       }),
     );

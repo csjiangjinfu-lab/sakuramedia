@@ -3,7 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sakuramedia/app/providers/external_url_provider.dart';
+import 'package:sakuramedia/core/format/app_number_format.dart';
 import 'package:sakuramedia/core/platform/app_platform.dart';
+import 'package:sakuramedia/features/activity/data/status_dto.dart';
 import 'package:sakuramedia/features/activity/providers/server_capabilities_provider.dart';
 import 'package:sakuramedia/features/movies/data/movie_list_item_dto.dart';
 import 'package:sakuramedia/features/movies/widgets/movie_plot_thumbnail.dart';
@@ -13,9 +16,12 @@ import 'package:sakuramedia/features/search/widgets/image_search_composer.dart';
 import 'package:sakuramedia/features/search/widgets/image_search_file_picker.dart';
 import 'package:sakuramedia/features/search/widgets/image_search_result_actions.dart';
 import 'package:sakuramedia/features/search/widgets/image_search_result_card.dart';
+import 'package:sakuramedia/features/settings/providers/settings_providers.dart';
+import 'package:sakuramedia/features/shared/widgets/feature_empty_guide.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/routes/app_route_paths.dart';
 import 'package:sakuramedia/theme.dart';
+import 'package:sakuramedia/widgets/base/actions/app_button.dart';
 import 'package:sakuramedia/widgets/base/actions/app_text_button.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_empty_state.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_error_state.dart';
@@ -256,23 +262,63 @@ class _ImageSearchContentState extends ConsumerState<ImageSearchContent> {
     }
 
     if (capabilities.value?.imageSearch == false) {
-      return AppEmptyState(
-        icon: Icons.image_search_outlined,
-        title: l10n.imageSearchDisabledTitle,
-        message: isMobile
-            ? l10n.imageSearchDisabledMessageMobile
-            : l10n.imageSearchDisabledMessageDesktop,
-        onRetry: () => ref.invalidate(serverCapabilitiesProvider),
-        retryLabel: l10n.imageSearchRecheck,
+      final setupHint = isMobile
+          ? l10n.imageSearchDisabledMessageMobile
+          : l10n.imageSearchDisabledMessageDesktop;
+      return SingleChildScrollView(
+        child: FeatureEmptyGuide(
+          icon: Icons.image_search_outlined,
+          title: l10n.imageSearchDisabledTitle,
+          description: '${l10n.imageSearchGuideIntro}\n$setupHint',
+          highlights: <String>[
+            l10n.imageSearchGuideHighlightImage,
+            l10n.imageSearchGuideHighlightText,
+            l10n.imageSearchGuideHighlightPlayer,
+          ],
+          footnote: l10n.imageSearchGuideIndexBoundary,
+          actions: <Widget>[
+            if (!isMobile)
+              AppButton(
+                label: l10n.imageSearchOpenAdvancedSettings,
+                variant: AppButtonVariant.primary,
+                onPressed: () {
+                  ref
+                      .read(configurationTabRequestProvider.notifier)
+                      .request('configuration-tab-advanced');
+                  context.go(desktopConfigurationPath);
+                },
+              ),
+            AppButton(
+              label: l10n.imageSearchRecheck,
+              variant: isMobile
+                  ? AppButtonVariant.primary
+                  : AppButtonVariant.tonal,
+              onPressed: () => ref.invalidate(serverCapabilitiesProvider),
+            ),
+            AppTextButton(
+              label: l10n.featureGuideDocsAction,
+              icon: const Icon(Icons.menu_book_outlined),
+              emphasis: AppTextButtonEmphasis.secondary,
+              onPressed: () =>
+                  openWikiGuide(context, ref, 'manual/image-search'),
+            ),
+          ],
+        ),
       );
     }
 
     final spacing = context.appSpacing;
+    final imageSearchStatus = ref.watch(imageSearchStatusProvider).value;
+    final indexingBanner = _buildIndexingStatusBanner(
+      context,
+      imageSearchStatus,
+    );
     final footer = searchState.hasSource
         ? _buildLoadMoreFooter(context, searchState)
         : null;
     return AppPageRefreshScope(
       onRefresh: () async {
+        ref.invalidate(imageSearchStatusProvider);
         if (_searchState.hasSource) await _runSearch();
       },
       child: Material(
@@ -307,6 +353,10 @@ class _ImageSearchContentState extends ConsumerState<ImageSearchContent> {
                     ),
                   ),
                 ],
+                if (indexingBanner != null) ...[
+                  SliverToBoxAdapter(child: SizedBox(height: spacing.sm)),
+                  SliverToBoxAdapter(child: indexingBanner),
+                ],
                 SliverToBoxAdapter(child: SizedBox(height: spacing.md)),
                 _buildResultSliver(context, searchState, isMobile: isMobile),
                 if (footer != null)
@@ -325,13 +375,91 @@ class _ImageSearchContentState extends ConsumerState<ImageSearchContent> {
     );
   }
 
+  Widget? _buildIndexingStatusBanner(
+    BuildContext context,
+    StatusImageSearchDto? status,
+  ) {
+    if (status == null) return null;
+    final l10n = AppLocalizations.of(context);
+    final (bool isWarning, String message) = switch ((
+      status.indexSpace.isRebuilding,
+      status.indexSpace.requiresRebuild,
+      status.indexing.pendingThumbnails > 0,
+    )) {
+      (true, _, _) => (false, l10n.imageSearchStatusRebuildingBanner),
+      (_, true, _) => (true, l10n.imageSearchStatusRebuildRequiredBanner),
+      (_, _, true) => (
+        false,
+        l10n.imageSearchStatusPendingBanner(
+          formatAppCount(status.indexing.pendingThumbnails),
+        ),
+      ),
+      _ => (false, ''),
+    };
+    if (message.isEmpty) return null;
+
+    final spacing = context.appSpacing;
+    final colors = context.appColors;
+    final palette = context.appTextPalette;
+    final surfaceColor = isWarning ? colors.warningSurface : colors.infoSurface;
+    final iconColor = isWarning ? palette.warning : palette.info;
+    final icon = isWarning
+        ? Icons.warning_amber_rounded
+        : Icons.info_outline_rounded;
+    final textStyle = isWarning
+        ? context.appText.captionWarning
+        : context.appText.caption.copyWith(color: palette.info);
+
+    return Container(
+      padding: EdgeInsets.all(spacing.md),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: context.appRadius.mdBorder,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            size: context.appComponentTokens.iconSizeXs,
+            color: iconColor,
+          ),
+          SizedBox(width: spacing.sm),
+          Expanded(child: Text(message, style: textStyle)),
+        ],
+      ),
+    );
+  }
+
   Widget _buildResultSliver(
     BuildContext context,
     ImageSearchState searchState, {
     required bool isMobile,
   }) {
     if (!searchState.hasSource) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
+      final l10n = AppLocalizations.of(context);
+      return SliverToBoxAdapter(
+        child: FeatureEmptyGuide(
+          icon: Icons.image_search_outlined,
+          title: l10n.imageSearchIdleGuideTitle,
+          description: l10n.imageSearchGuideIntro,
+          highlights: <String>[
+            l10n.imageSearchGuideHighlightImage,
+            l10n.imageSearchGuideHighlightText,
+            l10n.imageSearchGuideHighlightPlayer,
+          ],
+          footnote: l10n.imageSearchGuideIndexBoundary,
+          actions: <Widget>[
+            AppTextButton(
+              label: l10n.featureGuideUsageDocsAction,
+              icon: const Icon(Icons.menu_book_outlined),
+              emphasis: AppTextButtonEmphasis.accent,
+              onPressed: () =>
+                  openWikiGuide(context, ref, 'manual/image-search'),
+            ),
+          ],
+        ),
+      );
     }
     if (searchState.isSearching && searchState.items.isEmpty) {
       return AppSkeletonizer.sliver(

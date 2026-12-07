@@ -10,6 +10,7 @@ import 'package:sakuramedia/features/home/pages/discovery_recommendation_page.da
 import 'package:sakuramedia/features/home/pages/latest_movies_page.dart';
 import 'package:sakuramedia/features/moments/pages/moment_collection_detail_page.dart';
 import 'package:sakuramedia/features/moments/pages/moment_collections_page.dart';
+import 'package:sakuramedia/features/movies/pages/creator_movies_page.dart';
 import 'package:sakuramedia/features/movies/pages/recent_views_page.dart';
 import 'package:sakuramedia/features/movies/pages/series_movies_page.dart';
 import 'package:sakuramedia/features/movies/pages/tags_page.dart';
@@ -225,33 +226,31 @@ List<GoRoute> buildSharedDiscoveryRoutes({
   required SharedShellRouteBuilder buildRoute,
 }) {
   final prefix = mobile ? 'mobile' : 'desktop';
-  final backTarget = mobile ? null : desktopDiscoverPath;
+  final backTarget = mobile ? mobileDiscoverPath : desktopDiscoverPath;
   return <GoRoute>[
     buildRoute(
-      path: mobile ? 'discover/follow' : desktopFollowPath,
+      path: mobile ? 'follow' : desktopFollowPath,
       name: '$prefix-follow',
       title: (l10n, _) => l10n.routeNewActorReleasesTitle,
       backTarget: backTarget,
       builder: (_, _) => FollowPage(mobile: mobile),
     ),
     buildRoute(
-      path: mobile ? 'discover/movies' : desktopDiscoverMoviesPath,
+      path: mobile ? 'movies' : desktopDiscoverMoviesPath,
       name: '$prefix-discover-movies',
       title: (l10n, _) => l10n.routeRecommendedMoviesTitle,
       backTarget: backTarget,
       builder: (_, _) => DiscoveryMoviesContent(mobile: mobile),
     ),
     buildRoute(
-      path: mobile ? 'discover/moments' : desktopDiscoverMomentsPath,
+      path: mobile ? 'moments' : desktopDiscoverMomentsPath,
       name: '$prefix-discover-moments',
       title: (l10n, _) => l10n.routeRecommendedMomentsTitle,
       backTarget: backTarget,
       builder: (_, _) => DiscoveryMomentsContent(mobile: mobile),
     ),
     buildRoute(
-      path: mobile
-          ? 'discover/hot-actress-releases'
-          : desktopHotActressReleasesPath,
+      path: mobile ? 'hot-actress-releases' : desktopHotActressReleasesPath,
       name: '$prefix-hot-actress-releases',
       title: (l10n, _) => l10n.routePopularNewReleasesTitle,
       backTarget: backTarget,
@@ -511,3 +510,13 @@ Widget buildSeriesMoviesPage(GoRouterState state, {required bool mobile}) =>
       ),
       mobile: mobile,
     );
+
+Widget buildCreatorMoviesPage(
+  GoRouterState state, {
+  required CreatorMoviesKind kind,
+  required bool mobile,
+}) => CreatorMoviesContent(
+  kind: kind,
+  name: routeQueryString(state, 'name') ?? '',
+  mobile: mobile,
+);

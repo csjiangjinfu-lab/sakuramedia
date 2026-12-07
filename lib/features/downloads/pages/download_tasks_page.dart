@@ -195,7 +195,10 @@ class _DesktopDownloadTasksPageState
         (value) => value.value?.filter ?? DownloadTaskFilterState.initial,
       ),
       (previous, next) {
-        if (previous != null && previous != next) _scrollToTop();
+        if (previous != null && previous != next) {
+          _selection.exitSelection();
+          _scrollToTop();
+        }
       },
     );
     final isMobile = AppPlatformScope.maybeOf(context) == AppPlatform.mobile;
@@ -238,17 +241,15 @@ class _DesktopDownloadTasksPageState
         ),
       ),
     );
-    return AppPageRefreshScope(
-      onRefresh: _refresh,
-      child: wrapDownloadTaskSelectionBar(
-        context: context,
-        ref: ref,
-        selection: _selection,
-        child: KeyedSubtree(
-          key: const Key('download-tasks-page'),
-          child: layout,
-        ),
+    final content = wrapDownloadTaskSelectionBar(
+      context: context,
+      ref: ref,
+      selection: _selection,
+      child: KeyedSubtree(
+        key: const Key('download-tasks-page'),
+        child: layout,
       ),
     );
+    return AppPageRefreshScope(onRefresh: _refresh, child: content);
   }
 }

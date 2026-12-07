@@ -6,10 +6,12 @@ import 'package:sakuramedia/features/downloads/widgets/movie_subscription_list_s
 import 'package:sakuramedia/features/downloads/widgets/movie_subscription_status_tabs.dart';
 import 'package:sakuramedia/features/movies/widgets/movie_summary_list_content.dart';
 import 'package:sakuramedia/features/movies/providers/movie_summary_provider.dart';
+import 'package:sakuramedia/features/shared/widgets/feature_empty_guide.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/routes/app_route_paths.dart';
 import 'package:sakuramedia/routes/app_routes.dart';
 import 'package:sakuramedia/theme.dart';
+import 'package:sakuramedia/widgets/base/actions/app_button.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_toast.dart';
 import 'package:sakuramedia/widgets/base/interaction/refresh/app_page_refresh_scope.dart';
 
@@ -72,9 +74,24 @@ class FollowPage extends ConsumerWidget {
       scrollStorageKey: mobile
           ? const PageStorageKey<String>('mobile:follow:list')
           : null,
-      emptyMessage: mobile
-          ? l10n.subscriptionFollowEmptyDescription
-          : l10n.subscriptionFollowEmpty,
+      emptyMessage: l10n.subscriptionFollowEmptyDescription,
+      emptyBuilder: (context) => FeatureEmptyGuide(
+        icon: Icons.favorite_border_rounded,
+        title: l10n.subscriptionFollowEmptyTitle,
+        description: l10n.subscriptionFollowEmptyDescription,
+        highlights: <String>[
+          l10n.firstActorSubscriptionHintPoint1,
+          l10n.firstActorSubscriptionHintPoint2,
+        ],
+        actions: <Widget>[
+          AppButton(
+            label: l10n.subscriptionFollowGoActorsAction,
+            variant: AppButtonVariant.primary,
+            onPressed: () =>
+                context.go(mobile ? mobileActorsPath : desktopActorsPath),
+          ),
+        ],
+      ),
       onRefresh: mobile
           ? () async {
               final error = await ref

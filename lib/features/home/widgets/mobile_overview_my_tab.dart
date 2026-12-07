@@ -6,8 +6,9 @@ import 'package:sakuramedia/app/language/providers/app_localizations_provider.da
 import 'package:sakuramedia/core/network/api_error_message.dart';
 import 'package:sakuramedia/core/session/providers/session_store_provider.dart';
 import 'package:sakuramedia/features/activity/providers/server_capabilities_provider.dart';
+import 'package:sakuramedia/features/home/widgets/onboarding_quickstart_card.dart';
 import 'package:sakuramedia/features/home/widgets/overview_movie_rails.dart';
-import 'package:sakuramedia/features/movies/providers/recent_views_provider.dart';
+import 'package:sakuramedia/features/movies/providers/movie_summary_provider.dart';
 import 'package:sakuramedia/features/movies/widgets/recent_views_widgets.dart';
 import 'package:sakuramedia/features/playlists/data/playlist_dto.dart';
 import 'package:sakuramedia/features/playlists/providers/playlist_mutation_events_provider.dart';
@@ -24,7 +25,6 @@ import 'package:sakuramedia/routes/app_routes.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/actions/app_icon_button.dart';
 import 'package:sakuramedia/widgets/base/actions/app_text_button.dart';
-import 'package:sakuramedia/widgets/base/feedback/app_empty_state.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_error_state.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_inline_error_banner.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_skeletonizer.dart';
@@ -33,6 +33,7 @@ import 'package:sakuramedia/widgets/base/layout/scrolling/app_adaptive_refresh_s
 import 'package:sakuramedia/widgets/base/navigation/app_section_header.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
+/// 移动端「我的 → 主页」Tab：搜索栏 + 个人影片横向轨 + 最近浏览。
 class MobileOverviewMyTab extends ConsumerStatefulWidget {
   const MobileOverviewMyTab({super.key});
 
@@ -43,16 +44,12 @@ class MobileOverviewMyTab extends ConsumerStatefulWidget {
 
 class _MobileOverviewMyTabState extends ConsumerState<MobileOverviewMyTab> {
   late final TextEditingController _searchController;
-  late final PlaylistsOverviewScope _playlistsScope;
   bool _refreshFailed = false;
 
   @override
   void initState() {
     super.initState();
     _searchController = TextEditingController();
-    _playlistsScope = PlaylistsOverviewScope(
-      orderScopeKey: ref.read(sessionStoreProvider).baseUrl,
-    );
   }
 
   @override
@@ -61,21 +58,30 @@ class _MobileOverviewMyTabState extends ConsumerState<MobileOverviewMyTab> {
     super.dispose();
   }
 
-  int? _resolveContinuePlaylistId(List<PlaylistDto>? playlists) => playlists
-      ?.where((playlist) => playlist.kind == PlaylistKind.recentlyPlayed)
-      .firstOrNull
-      ?.id;
-
   @override
   Widget build(BuildContext context) {
     final spacing = context.appSpacing;
     final l10n = AppLocalizations.of(context);
-    final playlists = ref
-        .watch(playlistsOverviewProvider(_playlistsScope))
+    final continuePlaylistId = ref
+        .watch(overviewRecentlyPlayedPlaylistProvider)
         .value
-        ?.playlists;
-    final continuePlaylistId = _resolveContinuePlaylistId(playlists);
+        ?.id;
     final imageSearchEnabled = ref.watch(imageSearchEnabledProvider);
+    final isQuickstartDismissed = ref.watch(
+      onboardingQuickstartDismissedProvider,
+    );
+    final isLatestEmpty = ref.watch(
+      movieSummaryProvider(overviewLatestScope(true)).select(
+        (async) => async.hasValue && async.value!.paged.total == 0,
+      ),
+    );
+    final isSubscribedEmpty = ref.watch(
+      movieSummaryProvider(overviewRecentlySubscribedScope).select(
+        (async) => async.hasValue && async.value!.paged.total == 0,
+      ),
+    );
+    final showQuickstart =
+        !isQuickstartDismissed && isLatestEmpty && isSubscribedEmpty;
 
     return AppAdaptiveRefreshScrollView(
       onRefresh: _handleRefresh,
@@ -91,24 +97,25 @@ class _MobileOverviewMyTabState extends ConsumerState<MobileOverviewMyTab> {
                 hintText: l10n.overviewSearchHint,
                 onSearchTap: _submitSearch,
                 onSubmitted: (_) => _submitSearch(),
-                extraActions: imageSearchEnabled
-                    ? <Widget>[
-                        AppIconButton(
-                          tooltip: l10n.widgetSearchTextImageTooltip,
-                          semanticLabel: l10n.widgetSearchTextImageTooltip,
-                          iconColor: context.appTextPalette.primary,
-                          icon: const Icon(Icons.text_fields_rounded),
-                          onPressed: _openTextImageSearch,
-                        ),
-                        AppIconButton(
-                          tooltip: l10n.widgetSearchImageSearchTooltip,
-                          semanticLabel: l10n.widgetSearchImageSearchTooltip,
-                          iconColor: context.appTextPalette.primary,
-                          icon: const Icon(Icons.image_search_outlined),
-                          onPressed: _openImageSearch,
-                        ),
-                      ]
-                    : const <Widget>[],
+                extraActions: <Widget>[
+                  if (imageSearchEnabled)
+                    AppIconButton(
+                      tooltip: l10n.widgetSearchTextImageTooltip,
+                      semanticLabel: l10n.widgetSearchTextImageTooltip,
+                      iconColor: context.appTextPalette.primary,
+                      icon: const Icon(Icons.text_fields_rounded),
+                      onPressed: _openTextImageSearch,
+                    ),
+                  AppIconButton(
+                    tooltip: l10n.widgetSearchImageSearchTooltip,
+                    semanticLabel: l10n.widgetSearchImageSearchTooltip,
+                    iconColor: context.appTextPalette.primary,
+                    icon: const Icon(Icons.image_search_outlined),
+                    onPressed: imageSearchEnabled
+                        ? _openImageSearch
+                        : _openImageSearchGuide,
+                  ),
+                ],
               ),
               SizedBox(height: spacing.sm),
               if (_refreshFailed) ...<Widget>[
@@ -116,6 +123,10 @@ class _MobileOverviewMyTabState extends ConsumerState<MobileOverviewMyTab> {
                   message: l10n.overviewRefreshFailed,
                   onRetry: _handleRefresh,
                 ),
+                SizedBox(height: spacing.sm),
+              ],
+              if (showQuickstart) ...<Widget>[
+                const OnboardingQuickstartCard(mobile: true),
                 SizedBox(height: spacing.sm),
               ],
               OverviewPersonalMovieRails(
@@ -137,63 +148,14 @@ class _MobileOverviewMyTabState extends ConsumerState<MobileOverviewMyTab> {
             ],
           ),
         ),
-        SliverToBoxAdapter(
-          child: AppSectionHeader(
-            title: l10n.overviewPlaylists,
-            actionLabel: l10n.playlistCreateAction,
-            actionSize: AppTextButtonSize.xSmall,
-            onActionTap: _openCreatePlaylist,
-          ),
-        ),
-        MobileOverviewPlaylistsSliver(scope: _playlistsScope),
-        SliverToBoxAdapter(child: SizedBox(height: spacing.sm)),
       ],
     );
   }
 
-  Future<void> _openCreatePlaylist() async {
-    final kind = await showPlaylistTypeChooser(context);
-    if (!mounted || kind == null) return;
-    final playlist = kind == PlaylistKind.smart
-        ? await showSmartPlaylistEditor(context)
-        : await showPlaylistEditor(context);
-    if (!mounted || playlist == null) return;
-    ref.read(playlistMutationEventsProvider.notifier).reportCreated(playlist);
-    final l10n = AppLocalizations.of(context);
-    showToast(
-      kind == PlaylistKind.smart
-          ? l10n.smartPlaylistCreatedToast
-          : l10n.playlistCreatedToast,
-      tone: AppToastTone.success,
-    );
-  }
-
   Future<void> _handleRefresh() async {
-    ref.invalidate(recentViewsProvider);
-    final playlists = ref
-        .read(playlistsOverviewProvider(_playlistsScope))
-        .value
-        ?.playlists;
-    final continuePlaylistId = _resolveContinuePlaylistId(playlists);
-    try {
-      final results = await Future.wait<bool>([
-        refreshOverviewPersonalMovieRails(
-          ref,
-          mobile: true,
-          continuePlaylistId: continuePlaylistId,
-        ).then((errors) => errors.any((error) => error != null)),
-        ref
-            .read(playlistsOverviewProvider(_playlistsScope).notifier)
-            .refresh()
-            .then((_) => false),
-        ref.read(recentViewsProvider.future).then((_) => false),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _refreshFailed = results.any((failed) => failed);
-      });
-    } catch (_) {
-      if (mounted) setState(() => _refreshFailed = true);
+    final failed = await refreshOverviewPersonalHome(ref, mobile: true);
+    if (mounted && _refreshFailed != failed) {
+      setState(() => _refreshFailed = failed);
     }
   }
 
@@ -207,6 +169,10 @@ class _MobileOverviewMyTabState extends ConsumerState<MobileOverviewMyTab> {
     context.push(
       AppPaths.imageSearch(mode: ImageSearchInputKind.text.name, mobile: true),
     );
+  }
+
+  void _openImageSearchGuide() {
+    context.push(AppPaths.imageSearch(mobile: true));
   }
 
   Future<void> _openImageSearch() async {
@@ -232,6 +198,86 @@ class _MobileOverviewMyTabState extends ConsumerState<MobileOverviewMyTab> {
         );
       }
     }
+  }
+}
+
+/// 移动端「我的 → 片单」Tab：播放列表头部（含新建入口）与可拖拽排序列表。
+class MobileOverviewPlaylistsTab extends ConsumerStatefulWidget {
+  const MobileOverviewPlaylistsTab({super.key});
+
+  @override
+  ConsumerState<MobileOverviewPlaylistsTab> createState() =>
+      _MobileOverviewPlaylistsTabState();
+}
+
+class _MobileOverviewPlaylistsTabState
+    extends ConsumerState<MobileOverviewPlaylistsTab> {
+  late final PlaylistsOverviewScope _playlistsScope;
+  bool _refreshFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _playlistsScope = PlaylistsOverviewScope(
+      orderScopeKey: ref.read(sessionStoreProvider).baseUrl,
+    );
+  }
+
+  Future<void> _openCreatePlaylist() async {
+    final kind = await showPlaylistTypeChooser(context);
+    if (!mounted || kind == null) return;
+    await _createMobilePlaylistByKind(context, ref, kind: kind);
+  }
+
+  Future<void> _handleRefresh() async {
+    try {
+      await ref
+          .read(playlistsOverviewProvider(_playlistsScope).notifier)
+          .refresh();
+      if (mounted && _refreshFailed) {
+        setState(() => _refreshFailed = false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _refreshFailed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.appSpacing;
+    final l10n = AppLocalizations.of(context);
+
+    return AppAdaptiveRefreshScrollView(
+      onRefresh: _handleRefresh,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: <Widget>[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(top: spacing.sm, bottom: spacing.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (_refreshFailed) ...<Widget>[
+                  AppInlineErrorBanner(
+                    message: l10n.overviewRefreshFailed,
+                    onRetry: _handleRefresh,
+                  ),
+                  SizedBox(height: spacing.sm),
+                ],
+                AppSectionHeader(
+                  title: l10n.overviewPlaylists,
+                  actionLabel: l10n.playlistCreateAction,
+                  actionSize: AppTextButtonSize.xSmall,
+                  onActionTap: _openCreatePlaylist,
+                ),
+              ],
+            ),
+          ),
+        ),
+        MobileOverviewPlaylistsSliver(scope: _playlistsScope),
+        SliverToBoxAdapter(child: SizedBox(height: spacing.sm)),
+      ],
+    );
   }
 }
 
@@ -265,13 +311,24 @@ class MobileOverviewPlaylistsSliver extends ConsumerWidget {
     final playlists = overview.playlists;
     if (playlists.isEmpty) {
       return SliverToBoxAdapter(
-        child: AppEmptyState(
-          message: AppLocalizations.of(context).overviewNoPlaylists,
+        child: CustomPlaylistEmptyGuide(
+          title: AppLocalizations.of(context).overviewNoPlaylists,
+          compact: false,
+          onCreateCustom: () => _createMobilePlaylistByKind(
+            context,
+            ref,
+            kind: PlaylistKind.custom,
+          ),
+          onCreateSmart: () => _createMobilePlaylistByKind(
+            context,
+            ref,
+            kind: PlaylistKind.smart,
+          ),
         ),
       );
     }
 
-    return SliverReorderableList(
+    final listSliver = SliverReorderableList(
       itemCount: playlists.length,
       findChildIndexCallback: (key) {
         if (key is! ValueKey<int>) return null;
@@ -297,6 +354,33 @@ class MobileOverviewPlaylistsSliver extends ConsumerWidget {
         );
       },
     );
+
+    if (playlists.every((playlist) => playlist.isSystem)) {
+      return SliverMainAxisGroup(
+        slivers: <Widget>[
+          listSliver,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(top: context.appSpacing.sm),
+              child: CustomPlaylistEmptyGuide(
+                onCreateCustom: () => _createMobilePlaylistByKind(
+                  context,
+                  ref,
+                  kind: PlaylistKind.custom,
+                ),
+                onCreateSmart: () => _createMobilePlaylistByKind(
+                  context,
+                  ref,
+                  kind: PlaylistKind.smart,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return listSliver;
   }
 
   Widget _buildSkeleton(BuildContext context) {
@@ -338,4 +422,23 @@ class _OverviewPlaylistBanner extends ConsumerWidget {
           context.push(AppPaths.playlistDetail(playlist.id, mobile: true)),
     );
   }
+}
+
+Future<void> _createMobilePlaylistByKind(
+  BuildContext context,
+  WidgetRef ref, {
+  required String kind,
+}) async {
+  final playlist = kind == PlaylistKind.smart
+      ? await showSmartPlaylistEditor(context)
+      : await showPlaylistEditor(context);
+  if (!context.mounted || playlist == null) return;
+  ref.read(playlistMutationEventsProvider.notifier).reportCreated(playlist);
+  final l10n = AppLocalizations.of(context);
+  showToast(
+    kind == PlaylistKind.smart
+        ? l10n.smartPlaylistCreatedToast
+        : l10n.playlistCreatedToast,
+    tone: AppToastTone.success,
+  );
 }

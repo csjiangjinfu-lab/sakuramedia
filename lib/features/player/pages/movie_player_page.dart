@@ -12,6 +12,7 @@ import 'package:sakuramedia/features/player/widgets/movie_player_playback_info.d
 import 'package:sakuramedia/features/player/widgets/movie_player_surface.dart';
 import 'package:sakuramedia/features/player/widgets/player_page_shell.dart';
 import 'package:sakuramedia/features/player/widgets/thumbnail_clip_selection_section.dart';
+import 'package:sakuramedia/features/shared/data/media_thumbnail_generation_state.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/routes/app_route_paths.dart';
 import 'package:sakuramedia/routes/app_routes.dart';
@@ -211,6 +212,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage> {
       builder: (context, activeIndex, _) {
         final state = _playerState;
         return ThumbnailClipSelectionSection(
+          showUsageHint: true,
           state: ThumbnailSectionState(
             thumbnails: state.thumbnails,
             isLoading: state.isThumbnailLoading,
@@ -219,6 +221,9 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage> {
             activeIndex: activeIndex,
             isScrollLocked: state.isThumbnailScrollLocked,
             usesAutoColumns: state.usesAutoThumbnailColumns,
+            thumbnailGenerationState:
+                state.selectedMedia?.thumbnailGenerationState ??
+                MediaThumbnailGenerationState.unknown,
           ),
           onAutoColumnsResolved: _controller.applyAutoThumbnailColumns,
           onColumnsChanged: _controller.setThumbnailColumns,
@@ -296,6 +301,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage> {
       fileName:
           'movie_player_${widget.movieNumber}_${thumbnail.thumbnailId}.webp',
       imageSearchRoutePath: _imageSearchRoutePath,
+      currentMovieNumber: widget.movieNumber,
       imageSearchFallbackPath: AppPaths.moviePlayer(
         movieNumber: widget.movieNumber,
         mediaId: _playerState.selectedMedia?.mediaId,

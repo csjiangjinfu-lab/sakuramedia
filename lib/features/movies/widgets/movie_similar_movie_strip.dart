@@ -84,6 +84,7 @@ class MovieSimilarMovieStrip extends ConsumerWidget {
               (movie) => SizedBox(
                 width: cardWidth,
                 child: MovieSummaryCard(
+                  key: ValueKey<String>(movie.movieNumber),
                   movie: movie,
                   onTap: () => _openMovie(context, movie.movieNumber),
                   onRequestMenu: (globalPosition) => requestMovieCollectionMenu(
@@ -91,6 +92,10 @@ class MovieSimilarMovieStrip extends ConsumerWidget {
                     movie.movieNumber,
                     globalPosition,
                     isSubscribed: movie.isSubscribed,
+                    isBlacklisted: movie.isBlacklisted,
+                    isWatched: movie.watchProgress?.finished ?? false,
+                    movieTitle: movie.title,
+                    movieCoverUrl: movie.preferredCoverUrl,
                   ),
                   subscription: (
                     onTap: () => _toggleSubscription(ref, context, movie),

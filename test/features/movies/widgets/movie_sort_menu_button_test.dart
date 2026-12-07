@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sakuramedia/features/movies/data/movie_filter_state.dart';
@@ -62,6 +63,7 @@ void main() {
 
     expect(find.text('热度'), findsNothing);
     expect(find.text('发行时间'), findsOneWidget);
+    expect(find.text('我的评分'), findsOneWidget);
   });
 
   testWidgets('移动端排序抽屉连续切换方向保留个人评分维度', (tester) async {
@@ -132,6 +134,58 @@ void main() {
     expect(emitted.last.sortField, MovieSortField.heat);
     expect(emitted.last.sortDirection, SortDirection.asc);
     expect(emitted.last.dimensionSortId, isNull);
+  });
+
+  testWidgets('桌面与移动端排序面板均完整展示全部 5 个影片排序选项', (tester) async {
+    const labels = <String>['发行时间', '最近入库', '订阅时间', '热度', '我的评分'];
+
+    await _pumpSort(
+      tester,
+      child: Align(
+        alignment: Alignment.topRight,
+        child: SizedBox(
+          height: 44,
+          child: MovieSortMenuButton(
+            filterState: MovieFilterState.initial,
+            onChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Icons.swap_vert_rounded));
+    await tester.pumpAndSettle();
+
+    for (final label in labels) {
+      final finder = find.text(label);
+      expect(finder, findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(finder).didExceedMaxLines,
+        isFalse,
+      );
+    }
+
+    await _pumpSort(
+      tester,
+      mobile: true,
+      child: Center(
+        child: MovieSortMenuButton(
+          filterState: MovieFilterState.initial,
+          useDrawer: true,
+          onChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Icons.swap_vert_rounded));
+    await tester.pumpAndSettle();
+
+    for (final label in labels) {
+      final finder = find.text(label);
+      expect(finder, findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(finder).didExceedMaxLines,
+        isFalse,
+      );
+    }
   });
 }
 

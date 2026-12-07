@@ -3,6 +3,7 @@ import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/actions/app_icon_button.dart';
 import 'package:sakuramedia/widgets/base/interaction/app_interactive_surface.dart';
+import 'package:sakuramedia/widgets/base/layout/cards/app_bordered_clip.dart';
 
 /// 分组卡片：浅灰底上浮起的白色圆角卡片，承载一组语义相关的设置行/内容。
 ///
@@ -49,6 +50,8 @@ class AppSettingsGroup extends StatelessWidget {
       }
     }
 
+    final radius = context.appRadius.lgBorder;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -57,16 +60,13 @@ class AppSettingsGroup extends StatelessWidget {
             padding: EdgeInsets.only(left: spacing.xs, bottom: spacing.sm),
             child: Text(header!, style: context.appText.captionMuted),
           ),
-        Container(
+        AppBorderedClip(
           width: double.infinity,
           // 行内的 InkWell / Material 原生控件会在 hover / 按下时铺矩形底色，
           // 不裁剪会从卡片圆角外漏出。
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: colors.surfaceCard,
-            borderRadius: context.appRadius.lgBorder,
-            border: Border.all(color: colors.borderSubtle),
-          ),
+          borderRadius: radius,
+          backgroundColor: colors.surfaceCard,
+          borderColor: colors.borderSubtle,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: rows,
@@ -93,6 +93,7 @@ class AppSettingCell extends StatelessWidget {
     this.iconColor,
     required this.title,
     this.subtitle,
+    this.subtitleMaxLines = 1,
     this.trailing,
     this.onTap,
     this.titleTone = AppTextTone.primary,
@@ -104,6 +105,7 @@ class AppSettingCell extends StatelessWidget {
   final Color? iconColor;
   final String title;
   final String? subtitle;
+  final int? subtitleMaxLines;
   final Widget? trailing;
   final VoidCallback? onTap;
   final AppTextTone titleTone;
@@ -147,8 +149,10 @@ class AppSettingCell extends StatelessWidget {
                   SizedBox(height: spacing.xs),
                   Text(
                     subtitle!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: subtitleMaxLines,
+                    overflow: subtitleMaxLines == null
+                        ? null
+                        : TextOverflow.ellipsis,
                     style: context.appText.captionMuted,
                   ),
                 ],

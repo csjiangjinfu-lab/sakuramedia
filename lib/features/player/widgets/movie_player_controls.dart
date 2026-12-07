@@ -8,25 +8,30 @@ import 'package:sakuramedia/features/player/widgets/movie_player_speed_button.da
 import 'package:sakuramedia/features/player/widgets/movie_player_subtitle_button.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_app_fullscreen.dart';
 import 'package:sakuramedia/widgets/base/media/video/player_orientation_lock.dart';
+import 'package:sakuramedia/widgets/base/media/video/sakura_desktop_shortcut_help.dart';
+import 'package:sakuramedia/widgets/base/media/video/video_controls_theme.dart';
 
-/// 播放器窗口态顶栏：左「返回 + 番号」，右「视频信息」/方向锁。
+/// 播放器窗口态顶栏：左「返回 + 番号」，右「视频信息 / 快捷键」/方向锁。
 List<Widget> buildMoviePlayerTopControls({
   required String movieNumber,
   required VoidCallback? onBackPressed,
   VoidCallback? onInfoPressed,
   bool compact = false,
   List<Widget> trailingControls = const <Widget>[],
+  bool includeShortcutsButton = true,
   PlayerOrientationLock? orientationLock,
 }) {
   if (onBackPressed == null &&
       onInfoPressed == null &&
       trailingControls.isEmpty &&
+      !includeShortcutsButton &&
       orientationLock == null) {
     return const <Widget>[];
   }
   final resolvedTrailing = <Widget>[
     if (onInfoPressed != null) MoviePlayerInfoButton(onPressed: onInfoPressed),
     ...trailingControls,
+    if (includeShortcutsButton) const MoviePlayerShortcutsButton(),
     if (orientationLock != null)
       MoviePlayerOrientationLockButton(lock: orientationLock),
   ];
@@ -89,12 +94,14 @@ List<Widget> buildMoviePlayerDesktopBottomControls({
   required ValueListenable<MoviePlayerSubtitleState> subtitleStateListenable,
   required ValueListenable<bool> isApplyingListenable,
   required Future<void> Function(int? subtitleId) onSubtitleSelected,
+  List<Widget> quickActions = const <Widget>[],
 }) {
   return <Widget>[
-    const MaterialPlayOrPauseButton(),
-    const MaterialDesktopVolumeButton(),
+    const SakuraDesktopPlayOrPauseButton(),
+    const SakuraDesktopVolumeButton(),
     const MaterialPositionIndicator(),
     const Spacer(),
+    ...quickActions,
     MoviePlayerSpeedButton(
       currentRate: currentRate,
       hasExplicitSelection: hasExplicitSelection,

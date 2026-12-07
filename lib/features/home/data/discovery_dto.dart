@@ -5,15 +5,60 @@ import 'package:sakuramedia/features/movies/data/movie_list_item_dto.dart';
 import 'package:sakuramedia/core/network/paginated_response_dto.dart';
 
 class DailyRecommendationMovieDto {
-  const DailyRecommendationMovieDto({required this.movie, required this.rank});
+  const DailyRecommendationMovieDto({
+    required this.movie,
+    required this.rank,
+    this.reasonTexts = const <String>[],
+    this.reasonCodes = const <String>[],
+  });
 
   final MovieListItemDto movie;
   final int rank;
+  final List<String> reasonTexts;
+  final List<String> reasonCodes;
 
   factory DailyRecommendationMovieDto.fromJson(Map<String, dynamic> json) {
     return DailyRecommendationMovieDto(
       movie: MovieListItemDto.fromJson(json),
       rank: asInt(json['rank']),
+      reasonTexts: asStringList(json['reason_texts'], trim: true),
+      reasonCodes: asStringList(json['reason_codes'], trim: true),
+    );
+  }
+}
+
+enum RoamScope {
+  all('all'),
+  playable('playable');
+
+  const RoamScope(this.apiValue);
+  final String apiValue;
+
+  static RoamScope fromApiValue(String? value) => switch (value) {
+    'playable' => RoamScope.playable,
+    _ => RoamScope.all,
+  };
+}
+
+class RoamResponseDto {
+  const RoamResponseDto({
+    required this.seed,
+    required this.scope,
+    required this.items,
+    required this.hasMore,
+  });
+
+  final int seed;
+  final RoamScope scope;
+  final List<MovieListItemDto> items;
+  final bool hasMore;
+
+  factory RoamResponseDto.fromJson(Map<String, dynamic> json) {
+    return RoamResponseDto(
+      seed: asInt(json['seed']),
+      scope: RoamScope.fromApiValue(asStringOrNull(json['scope'])),
+      items: asObjectList(json['items'], MovieListItemDto.fromJson),
+      hasMore: asBool(json['has_more']),
     );
   }
 }

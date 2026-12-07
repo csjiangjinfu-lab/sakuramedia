@@ -6,6 +6,7 @@ import 'package:sakuramedia/features/movies/data/movie_list_item_dto.dart';
 import 'package:sakuramedia/features/movies/data/ranking_dto.dart';
 import 'package:sakuramedia/features/movies/widgets/movie_collection_feature_actions.dart';
 import 'package:sakuramedia/features/movies/providers/ranking_summary_provider.dart';
+import 'package:sakuramedia/features/movies/widgets/movie_filter_sections.dart';
 import 'package:sakuramedia/features/movies/widgets/movie_paged_list_shell.dart';
 import 'package:sakuramedia/features/movies/widgets/movie_summary_grid.dart';
 import 'package:sakuramedia/features/movies/widgets/ranking_filter_widgets.dart';
@@ -21,12 +22,15 @@ import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_empty_state.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_inline_error_banner.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_skeletonizer.dart';
+import 'package:sakuramedia/widgets/base/forms/app_filter_choice_section.dart';
+import 'package:sakuramedia/widgets/base/forms/app_segmented_control.dart';
 import 'package:sakuramedia/widgets/base/interaction/selection/multi_select_state_mixin.dart';
 import 'package:sakuramedia/widgets/base/layout/scrolling/app_pinned_list_header.dart';
+import 'package:sakuramedia/widgets/base/navigation/app_glass_filter_controls.dart';
 import 'package:sakuramedia/widgets/base/navigation/app_glass_list_header.dart';
 import 'package:sakuramedia/widgets/base/navigation/app_sort_menu_button.dart';
 import 'package:sakuramedia/widgets/base/navigation/app_mobile_list_header.dart';
-import 'package:sakuramedia/widgets/base/overlays/app_glass_filter_popover.dart';
+import 'package:sakuramedia/widgets/base/overlays/app_glass_popover.dart';
 import 'package:sakuramedia/features/movies/widgets/movie_batch_selection.dart';
 
 typedef _RankingsPageView = ({
@@ -39,9 +43,12 @@ typedef _RankingsPageView = ({
 
 /// 榜单双端共享页：桌面固定顶栏+浮层筛选，移动吸顶顶栏+底部抽屉筛选+贴底批量栏。
 class RankingsPage extends ConsumerStatefulWidget {
-  const RankingsPage({super.key, required this.mobile});
+  const RankingsPage({super.key, required this.mobile, this.embedded = false});
 
   final bool mobile;
+
+  /// 嵌在「发现 → 榜单」Tab 或移动二级壳时隐藏重复页面标题，桌面返回落点指向发现页。
+  final bool embedded;
 
   @override
   ConsumerState<RankingsPage> createState() => _RankingsPageState();
@@ -130,7 +137,9 @@ class _RankingsPageState extends ConsumerState<RankingsPage>
   void _openMovie(String movieNumber) {
     context.push(
       AppPaths.movieDetail(movieNumber, mobile: widget.mobile),
-      extra: widget.mobile ? null : desktopRankingsPath,
+      extra: widget.mobile
+          ? null
+          : (widget.embedded ? desktopDiscoverPath : desktopRankingsPath),
     );
   }
 
@@ -187,7 +196,7 @@ class _RankingsPageState extends ConsumerState<RankingsPage>
                 ? context.appColors.surfacePage
                 : context.appColors.surfaceCard.withValues(alpha: 0.9))
           : null,
-      leading: mobile
+      leading: mobile && !widget.embedded
           ? AppMobilePageTitle(title: l10n.routeRankingsBoardTitle)
           : null,
       header: !mobile && errorBanner != null
@@ -224,24 +233,163 @@ class _RankingsPageState extends ConsumerState<RankingsPage>
   Widget _buildDesktopHeader(BuildContext context, _RankingsPageView view) {
     final l10n = AppLocalizations.of(context);
     final filters = view.filters;
+    final statsEnabled = ref.watch(statsFeaturesEnabledProvider);
     final syncedAtLabel = formatSyncedAtLabel(
       view.syncedAt,
       l10n: l10n,
       withPrefix: false,
     );
+    final boardOptions = filters.isLoading
+        ? rankingBoardPlaceholders()
+        : filters.boards;
+    final periodOptions = filters.isLoading
+        ? rankingPeriodPlaceholders()
+        : (filters.selectedBoard?.supportedPeriods ?? const <String>[]);
+
+    final leadingControls = <Widget>[
+      if (filters.sources.length >= 2)
+        AppGlassFilterPopoverPill(
+          key: const Key('rankings-filter-source'),
+          label: filters.selectedSource?.name ?? l10n.rankingFilterSource,
+          width: AppGlassPopover.compactWidth,
+          enabled: !filters.isLoading,
+          contentBuilder: (context, close) => AppFilterOptionSection<String>(
+            title: l10n.rankingFilterSource,
+            options: [for (final source in filters.sources) source.sourceKey],
+            selectedValue: filters.selectedSource?.sourceKey,
+            labelBuilder: (key) => filters.sources
+                .firstWhere((source) => source.sourceKey == key)
+                .name,
+            onSelected: (key) {
+              final source = filters.sources
+                  .where((item) => item.sourceKey == key)
+                  .firstOrNull;
+              if (source != null) {
+                _filterActions.selectSource(source);
+              }
+              close();
+            },
+          ),
+        ),
+      if (boardOptions.isNotEmpty && boardOptions.length <= 4)
+        AppSkeletonizer(
+          enabled: filters.isLoading,
+          child: AppGlassSegmentedStrip<String>(
+            items: [
+              for (final board in boardOptions)
+                AppSegmentedItem<String>(
+                  value: board.boardKey,
+                  label: board.name,
+                ),
+            ],
+            selected:
+                boardOptions.any(
+                  (board) => board.boardKey == filters.selectedBoard?.boardKey,
+                )
+                ? filters.selectedBoard!.boardKey
+                : boardOptions.first.boardKey,
+            enabled: !filters.isLoading,
+            onChanged: (key) {
+              final board = filters.boards
+                  .where((item) => item.boardKey == key)
+                  .firstOrNull;
+              if (board != null) {
+                _filterActions.selectBoard(board);
+              }
+            },
+          ),
+        )
+      else if (boardOptions.length > 4)
+        AppGlassFilterPopoverPill(
+          key: const Key('rankings-filter-board'),
+          label: filters.selectedBoard?.name ?? l10n.rankingFilterBoard,
+          width: AppGlassPopover.compactWidth,
+          enabled: !filters.isLoading,
+          contentBuilder: (context, close) => AppFilterOptionSection<String>(
+            title: l10n.rankingFilterBoard,
+            options: [for (final board in filters.boards) board.boardKey],
+            selectedValue: filters.selectedBoard?.boardKey,
+            labelBuilder: (key) => filters.boards
+                .firstWhere((board) => board.boardKey == key)
+                .name,
+            onSelected: (key) {
+              final board = filters.boards
+                  .where((item) => item.boardKey == key)
+                  .firstOrNull;
+              if (board != null) {
+                _filterActions.selectBoard(board);
+              }
+              close();
+            },
+          ),
+        ),
+      if (periodOptions.isNotEmpty && periodOptions.length <= 5)
+        AppSkeletonizer(
+          enabled: filters.isLoading,
+          child: AppGlassSegmentedStrip<String>(
+            items: [
+              for (final period in periodOptions)
+                AppSegmentedItem<String>(
+                  value: period,
+                  label: rankingPeriodLabel(period, l10n),
+                ),
+            ],
+            selected: periodOptions.contains(filters.selectedPeriod)
+                ? filters.selectedPeriod!
+                : periodOptions.first,
+            enabled: !filters.isLoading,
+            onChanged: _filterActions.selectPeriod,
+          ),
+        )
+      else if (periodOptions.length > 5)
+        AppGlassFilterPopoverPill(
+          key: const Key('rankings-filter-period'),
+          label: filters.selectedPeriod != null
+              ? rankingPeriodLabel(filters.selectedPeriod!, l10n)
+              : l10n.rankingFilterPeriod,
+          width: AppGlassPopover.compactWidth,
+          enabled: !filters.isLoading,
+          contentBuilder: (context, close) => AppFilterOptionSection<String>(
+            title: l10n.rankingFilterPeriod,
+            options: periodOptions,
+            selectedValue: filters.selectedPeriod,
+            labelBuilder: (period) => rankingPeriodLabel(period, l10n),
+            onSelected: (period) {
+              _filterActions.selectPeriod(period);
+              close();
+            },
+          ),
+        ),
+      if (statsEnabled && !filters.hasNoSources)
+        AppGlassFilterPopoverPill(
+          key: const Key('rankings-filter-interaction'),
+          icon: Icons.tune_rounded,
+          label: l10n.widgetMovieFilterInteractionTitle,
+          active: !filters.interaction.isDefault,
+          width: AppGlassPopover.defaultWidth,
+          scrollable: true,
+          enabled: filters.sources.isNotEmpty,
+          contentBuilder: (context, _) =>
+              MovieInteractionRangeFilterSectionGroup(
+                filter: filters.interaction,
+                onChanged: _filterActions.selectInteraction,
+              ),
+        ),
+    ];
+
+    final countLabel = l10n.sharedMovieCount(view.paged.total);
+    final metaLabel = syncedAtLabel != null
+        ? '$countLabel · $syncedAtLabel'
+        : countLabel;
     return AppGlassListHeader(
-      leading: AppGlassFilterPopover(
-        scrollable: true,
-        showResetFooter: false,
-        enabled: filters.sources.isNotEmpty,
-        label: _boardLabel(filters, l10n),
-        info: <Widget>[
-          AppGlassHeaderText(label: l10n.sharedMovieCount(view.paged.total)),
-          if (syncedAtLabel != null) AppGlassHeaderText(label: syncedAtLabel),
-        ],
-        panelBuilder: (context) =>
-            RankingsFilterPanel(filters: filters, actions: _filterActions),
-      ),
+      leading: leadingControls.isEmpty
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: context.appSpacing.sm,
+              children: leadingControls,
+            ),
+      trailingMeta: AppGlassHeaderMetaText(label: metaLabel),
       trailing: AppGlassHeaderGroup(
         children: <Widget>[
           _buildSortButton(context, filters, mobile: false),
@@ -253,6 +401,21 @@ class _RankingsPageState extends ConsumerState<RankingsPage>
             ),
         ],
       ),
+      secondaryBar: statsEnabled && !filters.interaction.isDefault
+          ? AppGlassActiveFilterBar(
+              chips: [
+                AppGlassActiveFilterChip(
+                  label: filters.interaction.localizedSummaryLabel(l10n),
+                  onRemove: () => _filterActions.selectInteraction(
+                    MovieInteractionFilter.initial,
+                  ),
+                ),
+              ],
+              onResetAll: () => _filterActions.selectInteraction(
+                MovieInteractionFilter.initial,
+              ),
+            )
+          : null,
       filterUpdate: view.paged.filterUpdate,
       hasPreviousFilterItems: view.paged.items.isNotEmpty,
       onRetryFilter: _ranking.retryFilter,
@@ -344,7 +507,7 @@ class _RankingsPageState extends ConsumerState<RankingsPage>
         AppSkeletonizer.sliver(
           enabled: loading,
           child: MovieSummarySliver(
-            items: [for (final item in rankedItems) item.toMovieListItem()],
+            items: [for (final item in rankedItems) item.movie],
             errorMessage: view.initialErrorMessage,
             onErrorRetry: _ranking.reloadFiltersAndData,
             emptyMessage: l10n.rankingEmptyData,
@@ -360,6 +523,11 @@ class _RankingsPageState extends ConsumerState<RankingsPage>
                     movie.movieNumber,
                     globalPosition,
                     isSubscribed: movie.isSubscribed,
+                    isBlacklisted: movie.isBlacklisted,
+                    isWatched: movie.watchProgress?.finished ?? false,
+                    movieTitle: movie.title,
+                    movieCoverUrl: movie.preferredCoverUrl,
+                    mobile: widget.mobile,
                     onEnterSelection: widget.mobile
                         ? () => enterSelection(initial: movie.movieNumber)
                         : null,

@@ -17,12 +17,15 @@ import 'package:sakuramedia/features/auth/providers/account_profile_provider.dar
 import 'package:sakuramedia/features/auth/widgets/account_security_content.dart';
 import 'package:sakuramedia/features/downloads/pages/download_selection_policy_page.dart';
 import 'package:sakuramedia/features/downloads/pages/movie_subscriptions_page.dart';
+import 'package:sakuramedia/features/home/pages/discovery_overview_page.dart';
 import 'package:sakuramedia/features/home/pages/mobile_overview_page.dart';
 import 'package:sakuramedia/features/home/pages/system_overview_page.dart';
 import 'package:sakuramedia/features/home/providers/mobile_overview_tab_index_provider.dart';
+import 'package:sakuramedia/features/home/widgets/feature_guide_dialog.dart';
 import 'package:sakuramedia/features/media/pages/media_import_page.dart';
 import 'package:sakuramedia/features/media/pages/media_management_page.dart';
 import 'package:sakuramedia/features/media/pages/media_tags_page.dart';
+import 'package:sakuramedia/features/movies/pages/creator_movies_page.dart';
 import 'package:sakuramedia/features/movies/pages/movie_detail_page.dart';
 import 'package:sakuramedia/features/movies/pages/movies_page.dart';
 import 'package:sakuramedia/features/movies/pages/rankings_page.dart';
@@ -35,6 +38,7 @@ import 'package:sakuramedia/features/settings/pages/indexers_page.dart';
 import 'package:sakuramedia/features/settings/pages/media_libraries_page.dart';
 import 'package:sakuramedia/features/settings/pages/metadata_sources_page.dart';
 import 'package:sakuramedia/features/settings/pages/plugins_page.dart';
+import 'package:sakuramedia/features/settings/pages/strm_export_page.dart';
 import 'package:sakuramedia/features/settings/widgets/agent_connect_card.dart';
 import 'package:sakuramedia/features/settings/widgets/appearance_settings_content.dart';
 import 'package:sakuramedia/features/settings/widgets/network_proxy_dialog.dart';
@@ -56,12 +60,12 @@ final GlobalKey<NavigatorState> mobileRootNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'mobile-root-navigator');
 final GlobalKey<NavigatorState> mobileOverviewNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'mobile-overview-navigator');
+final GlobalKey<NavigatorState> mobileDiscoverNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'mobile-discover-navigator');
 final GlobalKey<NavigatorState> mobileMoviesNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'mobile-movies-navigator');
 final GlobalKey<NavigatorState> mobileActorsNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'mobile-actors-navigator');
-final GlobalKey<NavigatorState> mobileRankingsNavigatorKey =
-    GlobalKey<NavigatorState>(debugLabel: 'mobile-rankings-navigator');
 final GlobalKey<NavigatorState> mobilePornboxNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'mobile-pornbox-navigator');
 
@@ -71,10 +75,17 @@ List<AppNavItem> mobileNavItems(AppLocalizations l10n) {
   return <AppNavItem>[
     AppNavItem(
       name: 'overview',
-      label: l10n.routeOverviewTitle,
+      label: l10n.overviewTabMine,
       path: mobileOverviewPath,
-      icon: Icons.pix_outlined,
-      activeIcon: Icons.pix,
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
+    ),
+    AppNavItem(
+      name: 'discover',
+      label: l10n.routeDiscoverTitle,
+      path: mobileDiscoverPath,
+      icon: Icons.explore_outlined,
+      activeIcon: Icons.explore,
     ),
     AppNavItem(
       name: 'movies',
@@ -89,13 +100,6 @@ List<AppNavItem> mobileNavItems(AppLocalizations l10n) {
       path: mobileActorsPath,
       icon: Icons.face_4_outlined,
       activeIcon: Icons.face_4,
-    ),
-    AppNavItem(
-      name: 'rankings',
-      label: l10n.routeRankingsBoardTitle,
-      path: mobileRankingsPath,
-      icon: Icons.local_fire_department_outlined,
-      activeIcon: Icons.local_fire_department,
     ),
     AppNavItem(
       name: 'pornbox',
@@ -119,7 +123,7 @@ List<AppDrawerSection> mobileDrawerSections(
         AppDrawerEntry(
           key: 'overview',
           path: mobileSystemOverviewPath,
-          label: l10n.shellNavOverview,
+          label: l10n.routeSystemOverviewTitle,
           icon: Icons.space_dashboard_outlined,
         ),
         AppDrawerEntry(
@@ -135,24 +139,6 @@ List<AppDrawerSection> mobileDrawerSections(
       id: 'content',
       header: l10n.shellDrawerGroupMyContent,
       entries: <AppDrawerEntry>[
-        AppDrawerEntry(
-          key: 'favorites',
-          path: mobileFavoritesPath,
-          label: l10n.shellNavFavorites,
-          icon: Icons.favorite_border_rounded,
-        ),
-        AppDrawerEntry(
-          key: 'recently-played',
-          path: mobileRecentlyPlayedPath,
-          label: l10n.shellNavRecentlyPlayed,
-          icon: Icons.play_circle_outline_rounded,
-        ),
-        AppDrawerEntry(
-          key: 'recent-views',
-          path: mobileRecentViewsPath,
-          label: l10n.shellNavRecentViews,
-          icon: Icons.visibility_outlined,
-        ),
         AppDrawerEntry(
           key: 'ratings',
           path: mobileRatingsPath,
@@ -224,6 +210,12 @@ List<AppDrawerSection> mobileDrawerSections(
           path: mobileSettingsMetadataSourcesPath,
           label: l10n.configTabMetadataSources,
           icon: Icons.cloud_sync_outlined,
+        ),
+        AppDrawerEntry(
+          key: 'strm-export',
+          path: mobileSettingsStrmExportPath,
+          label: l10n.configTabStrmExport,
+          icon: Icons.output_rounded,
         ),
         AppDrawerEntry(
           key: 'downloaders',
@@ -338,6 +330,12 @@ List<RouteBase> buildMobileRouteTree() {
       builder: (_, _) => const MetadataSourcesPage(active: true, mobile: true),
     ),
     _mobileSubpage(
+      path: mobileSettingsStrmExportPath,
+      name: 'mobile-settings-strm-export',
+      title: (l10n, _) => l10n.configTabStrmExport,
+      builder: (_, _) => const StrmExportPage(mobile: true),
+    ),
+    _mobileSubpage(
       path: mobileSettingsPluginsPath,
       name: 'mobile-settings-plugins',
       title: (l10n, _) => l10n.configTabPlugins,
@@ -359,8 +357,8 @@ List<RouteBase> buildMobileRouteTree() {
     _mobileSubpage(
       path: mobileSystemOverviewPath,
       name: 'mobile-system-overview',
-      title: (l10n, _) => l10n.routeOverviewTitle,
-      builder: (_, _) => const MobileSystemOverviewPage(),
+      title: (l10n, _) => l10n.routeSystemOverviewTitle,
+      builder: (_, _) => const SystemOverviewPage(mobile: true),
     ),
     _mobileSubpage(
       path: mobileMediaImportPath,
@@ -471,6 +469,14 @@ List<RouteBase> buildMobileRouteTree() {
       glassChrome: true,
       builder: (_, _) => const TagsPage(mobile: true),
     ),
+    _mobileSubpage(
+      path: mobileRankingsPath,
+      name: 'mobile-rankings',
+      title: (l10n, _) => l10n.routeRankingsBoardTitle,
+      backTarget: mobileDiscoverPath,
+      glassChrome: true,
+      builder: (_, _) => const RankingsPage(mobile: true, embedded: true),
+    ),
     ...buildSharedLibraryRoutes(
       mobile: true,
       buildRoute: _mobileSharedSubpage(glassChrome: true),
@@ -485,13 +491,6 @@ List<RouteBase> buildMobileRouteTree() {
           name: 'mobile-overview',
           child: const MobileOverviewPage(),
           routes: <RouteBase>[
-            ...buildSharedDiscoveryRoutes(
-              mobile: true,
-              buildRoute: _mobileSharedSubpage(
-                parentNavigatorKey: mobileRootNavigatorKey,
-                glassChrome: true,
-              ),
-            ),
             _mobileSubpage(
               path: 'playlists/:playlistId',
               name: 'mobile-playlist-detail',
@@ -506,12 +505,27 @@ List<RouteBase> buildMobileRouteTree() {
           ],
         ),
         _mobileBranch(
+          navigatorKey: mobileDiscoverNavigatorKey,
+          path: mobileDiscoverPath,
+          name: 'mobile-discover',
+          child: const DiscoveryHubPage(mobile: true),
+          routes: <RouteBase>[
+            ...buildSharedDiscoveryRoutes(
+              mobile: true,
+              buildRoute: _mobileSharedSubpage(
+                parentNavigatorKey: mobileRootNavigatorKey,
+                glassChrome: true,
+              ),
+            ),
+          ],
+        ),
+        _mobileBranch(
           navigatorKey: mobileMoviesNavigatorKey,
           path: mobileMoviesPath,
           name: 'mobile-movies',
           child: const MoviesPage(mobile: true),
           routes: <RouteBase>[
-            // series/:seriesId 必须排在 :movieNumber 之前
+            // series/:seriesId、makers、directors 必须排在 :movieNumber 之前
             _mobileSubpage(
               path: 'series/:seriesId',
               name: 'mobile-movie-series',
@@ -520,6 +534,32 @@ List<RouteBase> buildMobileRouteTree() {
               backTarget: mobileMoviesPath,
               glassChrome: true,
               builder: (_, state) => buildSeriesMoviesPage(state, mobile: true),
+            ),
+            _mobileSubpage(
+              path: 'makers',
+              name: 'mobile-movie-maker',
+              parentNavigatorKey: mobileRootNavigatorKey,
+              title: (l10n, _) => l10n.routeMakerMoviesTitle,
+              backTarget: mobileMoviesPath,
+              glassChrome: true,
+              builder: (_, state) => buildCreatorMoviesPage(
+                state,
+                kind: CreatorMoviesKind.maker,
+                mobile: true,
+              ),
+            ),
+            _mobileSubpage(
+              path: 'directors',
+              name: 'mobile-movie-director',
+              parentNavigatorKey: mobileRootNavigatorKey,
+              title: (l10n, _) => l10n.routeDirectorMoviesTitle,
+              backTarget: mobileMoviesPath,
+              glassChrome: true,
+              builder: (_, state) => buildCreatorMoviesPage(
+                state,
+                kind: CreatorMoviesKind.director,
+                mobile: true,
+              ),
             ),
             _mobileSubpage(
               path: ':movieNumber',
@@ -555,12 +595,6 @@ List<RouteBase> buildMobileRouteTree() {
               ),
             ),
           ],
-        ),
-        _mobileBranch(
-          navigatorKey: mobileRankingsNavigatorKey,
-          path: mobileRankingsPath,
-          name: 'mobile-rankings',
-          child: const RankingsPage(mobile: true),
         ),
         _mobileBranch(
           navigatorKey: mobilePornboxNavigatorKey,
@@ -731,6 +765,14 @@ class _MobileRootShellScope extends ConsumerWidget {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         if (context.mounted) {
                           context.push(mobileSettingsPluginsPath);
+                        }
+                      });
+                    },
+                    onOpenFeatureGuide: () {
+                      Navigator.of(drawerContext).pop();
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (context.mounted) {
+                          showFeatureGuideDialog(context, mobile: true);
                         }
                       });
                     },

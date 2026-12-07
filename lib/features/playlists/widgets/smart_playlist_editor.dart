@@ -237,10 +237,7 @@ class _SmartPlaylistEditorState extends ConsumerState<SmartPlaylistEditor> {
       spacing: spacing.lg,
       children: [
         if (_errorMessage != null)
-          Text(
-            _errorMessage!,
-            style: context.appText.captionError,
-          ),
+          Text(_errorMessage!, style: context.appText.captionError),
         _buildBasicsCard(context, l10n),
         _buildActorsCard(context, l10n),
         _buildMultiChoiceCard<MovieStatusFilter>(

@@ -16,14 +16,11 @@ import 'package:sakuramedia/features/auth/widgets/login_visuals.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/routes/app_route_paths.dart';
 import 'package:sakuramedia/theme.dart';
-import 'package:sakuramedia/widgets/base/feedback/app_toast.dart';
 import 'package:sakuramedia/widgets/shell/window/app_windows_caption.dart';
 
 const double _wideViewportMinHeight = 700;
 const double _scrollFallbackMinHeight = 560;
 const double _largeTextThreshold = 1.25;
-const String _deployGuideUrl =
-    'https://tinypinglite.github.io/sakuramedia/guide/quick-start';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key, required this.platform});
@@ -64,23 +61,22 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
 
     final selectedLanguage = ref.read(appLanguageControllerProvider);
+    final accountApi = ref.read(accountApiProvider);
+    final languageController = ref.read(appLanguageControllerProvider.notifier);
     try {
       await ref.read(sessionStoreProvider).saveBaseUrl(baseUrl);
       final tokens = await ref
           .read(authApiProvider)
           .createToken(username: username, password: password);
 
+      // saveTokens 会同步触发 GoRouter 重定向并可能卸载 LoginPage，必须使用提前捕获的依赖完成语言同步。
       if (_languageTouched) {
         // 登录页的显式选择优先；保存失败不阻塞进入应用，设置页可重试。
         try {
-          await ref
-              .read(accountApiProvider)
-              .updateLanguage(selectedLanguage.apiTag);
+          await accountApi.updateLanguage(selectedLanguage.apiTag);
         } catch (_) {}
       } else {
-        await ref
-            .read(appLanguageControllerProvider.notifier)
-            .applyServerLanguage(tokens.user.language);
+        await languageController.applyServerLanguage(tokens.user.language);
       }
 
       if (!mounted) return;
@@ -106,19 +102,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
-  Future<void> _openDeployGuide() async {
-    final l10n = AppLocalizations.of(context);
-    final opened = await ref.read(externalUrlOpenerProvider)(
-      Uri.parse(_deployGuideUrl),
-    );
-    if (!opened && mounted) {
-      showToast(
-        l10n.loginOpenBrowserFailed,
-        context: context,
-        tone: AppToastTone.error,
-      );
-    }
-  }
+  Future<void> _openDeployGuide() =>
+      openWikiGuide(context, ref, 'guide/quick-start');
 
   void _handleLanguageSelected(AppLanguage language) {
     setState(() => _languageTouched = true);

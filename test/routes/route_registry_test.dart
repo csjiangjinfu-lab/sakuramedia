@@ -30,10 +30,7 @@ void main() {
       _collectGoRoutes(buildDesktopRouteTree()),
       _collectGoRoutes(buildMobileRouteTree()),
     ]) {
-      expect(
-        routes.map((route) => route.name).toSet().length,
-        routes.length,
-      );
+      expect(routes.map((route) => route.name).toSet().length, routes.length);
     }
   });
 
@@ -58,10 +55,121 @@ void main() {
       }
     }
 
-    drawerEntries
-        .singleWhere((entry) => entry.key == 'client-proxy')
-        .onTap!();
+    drawerEntries.singleWhere((entry) => entry.key == 'client-proxy').onTap!();
     expect(clientProxyTaps, 1);
+
+    final drawerKeys = drawerEntries.map((entry) => entry.key).toSet();
+    expect(
+      drawerKeys,
+      containsAll(<String>['overview', 'notifications', 'ratings', 'tags']),
+    );
+    expect(drawerKeys, isNot(contains('favorites')));
+    expect(drawerKeys, isNot(contains('recently-played')));
+    expect(drawerKeys, isNot(contains('recent-views')));
+    expect(drawerKeys, isNot(contains('feature-guide')));
+
+    final strmExportEntry = drawerEntries.singleWhere(
+      (entry) => entry.key == 'strm-export',
+    );
+    expect(strmExportEntry.path, mobileSettingsStrmExportPath);
+  });
+
+  test('desktop sidebar converges into mine, browse, and manage sections', () {
+    final items = desktopNavItems(l10n);
+    final names = items.map((item) => item.name).toList();
+    expect(names, <String>[
+      'overview',
+      'playlists',
+      'moments',
+      'clips',
+      'discover',
+      'movies',
+      'actors',
+      'tags',
+      'videos',
+      'system-overview',
+      'media',
+      'download-tasks',
+      'movie-subscriptions',
+      'activity',
+      'configuration',
+    ]);
+
+    expect(
+      items
+          .where((item) => item.sectionLabel == l10n.routeNavMineSectionLabel)
+          .map((item) => item.name),
+      <String>['overview', 'playlists', 'moments', 'clips'],
+    );
+    expect(
+      items
+          .where((item) => item.sectionLabel == l10n.routeNavBrowseSectionLabel)
+          .map((item) => item.name),
+      <String>['discover', 'movies', 'actors', 'tags', 'videos'],
+    );
+    expect(
+      items
+          .where((item) => item.sectionLabel == l10n.routeNavManageSectionLabel)
+          .map((item) => item.name),
+      <String>[
+        'system-overview',
+        'media',
+        'download-tasks',
+        'movie-subscriptions',
+        'activity',
+        'configuration',
+      ],
+    );
+
+    final desktopPaths = _collectGoRoutes(
+      buildDesktopRouteTree(),
+    ).map((route) => route.path).toSet();
+    expect(
+      desktopPaths,
+      containsAll(<String>[
+        desktopOverviewPath,
+        desktopSystemOverviewPath,
+        desktopFavoritesPath,
+        desktopRecentlyPlayedPath,
+        desktopRecentViewsPath,
+        desktopRatingsPath,
+        desktopRankingsPath,
+      ]),
+    );
+  });
+
+  test('mobile bottom nav promotes discover and keeps rankings route', () {
+    final items = mobileNavItems(l10n);
+    expect(items.map((item) => item.name), <String>[
+      'overview',
+      'discover',
+      'movies',
+      'actors',
+      'pornbox',
+    ]);
+    expect(items.map((item) => item.path), <String>[
+      mobileOverviewPath,
+      mobileDiscoverPath,
+      mobileMoviesPath,
+      mobileActorsPath,
+      mobilePornboxPath,
+    ]);
+    expect(items.first.label, l10n.overviewTabMine);
+
+    final mobilePaths = _collectGoRoutes(
+      buildMobileRouteTree(),
+    ).map((route) => route.path).toSet();
+    expect(
+      mobilePaths,
+      containsAll(<String>[
+        mobileOverviewPath,
+        mobileDiscoverPath,
+        mobileRankingsPath,
+        mobileFavoritesPath,
+        mobileRecentlyPlayedPath,
+        mobileRecentViewsPath,
+      ]),
+    );
   });
 
   testWidgets('desktop shell resolves top bar title, back target, and layout', (
@@ -82,6 +190,41 @@ void main() {
     addTearDown(session.dispose);
     final bundle = await createTestApiBundle(session);
     addTearDown(bundle.dispose);
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/system/notifications',
+      body: const <String, dynamic>{
+        'items': <dynamic>[],
+        'page': 1,
+        'page_size': 20,
+        'total': 0,
+      },
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/system/notifications/unread-count',
+      body: const <String, dynamic>{'unread_count': 0},
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/movies',
+      body: const <String, dynamic>{
+        'items': <dynamic>[],
+        'page': 1,
+        'page_size': 20,
+        'total': 0,
+      },
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/actors',
+      body: const <String, dynamic>{
+        'items': <dynamic>[],
+        'page': 1,
+        'page_size': 20,
+        'total': 0,
+      },
+    );
 
     final router = buildDesktopRouter(sessionStore: session)
       ..go(desktopTagsPath);
@@ -109,25 +252,41 @@ void main() {
     // 标签页隐藏顶栏
     expect(find.byKey(const Key('desktop-shell-topbar')), findsNothing);
 
-    // 搜索关键词页动态解码标题并启用返回按钮
+    // 搜索关键词页动态解码标题并启用返回按钮，隐藏重复搜索框但保留顶栏通知按钮
     router.go(AppPaths.search(query: '舞雪'), extra: desktopMoviesPath);
     await tester.pumpAndSettle();
     final searchShell = tester.widget<AppDesktopShell>(
       find.byType(AppDesktopShell),
     );
     expect(searchShell.showTopBar, isTrue);
+    expect(searchShell.topBarActions, isNull);
     expect(searchShell.layout, AppShellLayout.standard);
     expect(searchShell.topBarConfig.title, '舞雪');
     expect(searchShell.topBarConfig.isBackEnabled, isTrue);
     expect(searchShell.topBarConfig.fallbackPath, desktopMoviesPath);
+    expect(find.byKey(const Key('topbar-notifications-button')), findsOneWidget);
 
-    // 影片详情页使用沉浸布局并默认回退到影片库
+    // 点击顶栏通知按钮进入壳内通知二级页，返回键可用
+    await tester.tap(find.byKey(const Key('topbar-notifications-button')));
+    await tester.pumpAndSettle();
+    expect(
+      router.routeInformationProvider.value.uri.path,
+      desktopNotificationsPath,
+    );
+    final notifShell = tester.widget<AppDesktopShell>(
+      find.byType(AppDesktopShell),
+    );
+    expect(notifShell.isNotificationsActive, isTrue);
+    expect(notifShell.topBarConfig.isBackEnabled, isTrue);
+
+    // 影片详情页使用沉浸布局并默认回退到影片库，恢复顶栏搜索入口
     router.go(AppPaths.movieDetail('ABC-001'));
     await tester.pumpAndSettle();
     final detailShell = tester.widget<AppDesktopShell>(
       find.byType(AppDesktopShell),
     );
     expect(detailShell.layout, AppShellLayout.immersive);
+    expect(detailShell.topBarActions, isNotNull);
     expect(detailShell.topBarConfig.title, l10n.routeMovieDetailsTitle);
     expect(detailShell.topBarConfig.isBackEnabled, isTrue);
     expect(detailShell.topBarConfig.fallbackPath, desktopMoviesPath);
@@ -142,6 +301,145 @@ void main() {
         .toSet();
     expect(desktopNames, contains('desktop-clip-jobs'));
     expect(mobileNames, contains('mobile-clip-jobs'));
+  });
+
+  testWidgets('legacy desktop manage routes redirect to consolidated hubs', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(1100, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final session = SessionStore.inMemory();
+    await session.saveBaseUrl('https://api.example.com');
+    await session.saveTokens(
+      accessToken: 'test',
+      refreshToken: 'test',
+      expiresAt: DateTime(2099),
+    );
+    addTearDown(session.dispose);
+    final bundle = await createTestApiBundle(session);
+    addTearDown(bundle.dispose);
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/media',
+      body: const <String, dynamic>{
+        'items': <dynamic>[],
+        'page': 1,
+        'page_size': 30,
+        'total': 0,
+      },
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/media/invalid',
+      body: const <String, dynamic>{
+        'items': <dynamic>[],
+        'page': 1,
+        'page_size': 20,
+        'total': 0,
+      },
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/media-libraries',
+      body: const <dynamic>[],
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/imports',
+      body: const <String, dynamic>{
+        'items': <dynamic>[],
+        'page': 1,
+        'page_size': 20,
+        'total': 0,
+      },
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/download-tasks',
+      body: const <String, dynamic>{
+        'items': <dynamic>[],
+        'page': 1,
+        'page_size': 20,
+        'total': 0,
+      },
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/download-clients',
+      body: const <dynamic>[],
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/movie-subscriptions',
+      body: const <String, dynamic>{
+        'items': <dynamic>[],
+        'page': 1,
+        'page_size': 20,
+        'total': 0,
+      },
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/movie-subscriptions/status-counts',
+      body: const <String, dynamic>{},
+    );
+    bundle.adapter.setFallbackJson(
+      method: 'GET',
+      path: '/account/api-keys',
+      body: const <dynamic>[],
+    );
+
+    final router = buildDesktopRouter(sessionStore: session)
+      ..go(desktopMediaImportPath);
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: bundle.riverpodOverrides(),
+        child: MaterialApp.router(
+          theme: sakuraThemeData,
+          locale: const Locale('zh'),
+          localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: const <Locale>[Locale('zh'), Locale('en')],
+          builder: (context, child) =>
+              OKToast(child: child ?? const SizedBox.shrink()),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      router.routeInformationProvider.value.uri.toString(),
+      AppPaths.mediaImport(),
+    );
+
+    router.go(desktopMovieSubscriptionsPath);
+    await tester.pumpAndSettle();
+    expect(
+      router.routeInformationProvider.value.uri.toString(),
+      desktopMovieSubscriptionsPath,
+    );
+    expect(
+      find.byKey(const Key('desktop-movie-subscriptions-page')),
+      findsOneWidget,
+    );
+
+    router.go(desktopAgentConnectPath);
+    await tester.pumpAndSettle();
+    expect(
+      router.routeInformationProvider.value.uri.toString(),
+      AppPaths.desktopConfiguration(tab: 'agent-connect'),
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }
 

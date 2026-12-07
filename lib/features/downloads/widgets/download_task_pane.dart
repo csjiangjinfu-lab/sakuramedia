@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sakuramedia/core/network/api_error_message.dart';
@@ -10,20 +12,25 @@ import 'package:sakuramedia/features/downloads/widgets/download_task_filter_pane
 import 'package:sakuramedia/features/shared/data/batch_operation_dto.dart';
 import 'package:sakuramedia/features/shared/providers/batch_operation_submission_provider.dart';
 import 'package:sakuramedia/features/shared/providers/paged_async_notifier.dart';
+import 'package:sakuramedia/features/shared/widgets/load_all_pages_dialog.dart';
 import 'package:sakuramedia/features/shared/widgets/paged_async_section.dart';
 import 'package:sakuramedia/l10n/app_localizations.dart';
 import 'package:sakuramedia/theme.dart';
 import 'package:sakuramedia/widgets/base/actions/app_button.dart';
 import 'package:sakuramedia/widgets/base/actions/app_glass_icon_button.dart';
+import 'package:sakuramedia/widgets/base/actions/app_text_button.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_empty_state.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_error_state.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_filter_update_bar.dart';
 import 'package:sakuramedia/widgets/base/feedback/app_skeletonizer.dart';
+import 'package:sakuramedia/widgets/base/forms/app_filter_choice_section.dart';
+import 'package:sakuramedia/widgets/base/forms/app_segmented_control.dart';
 import 'package:sakuramedia/widgets/base/interaction/selection/app_selection_bottom_bar.dart';
 import 'package:sakuramedia/widgets/base/interaction/selection/selection_controller.dart';
+import 'package:sakuramedia/widgets/base/navigation/app_glass_filter_controls.dart';
 import 'package:sakuramedia/widgets/base/navigation/app_glass_list_header.dart';
 import 'package:sakuramedia/widgets/base/navigation/app_mobile_list_header.dart';
-import 'package:sakuramedia/widgets/base/overlays/app_glass_filter_popover.dart';
+import 'package:sakuramedia/widgets/base/overlays/app_glass_popover.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 List<DownloadTaskRowState> _downloadTaskPlaceholders({
@@ -51,6 +58,20 @@ List<DownloadTaskRowState> _downloadTaskPlaceholders({
   );
 }
 
+Future<void> _openLoadAllDownloadTasks(BuildContext context, WidgetRef ref) {
+  final l10n = AppLocalizations.of(context);
+  final paged = ref.read(downloadTaskCenterProvider).value?.paged;
+  return showLoadAllPagesDialog(
+    context,
+    title: l10n.downloadLoadAllTitle,
+    initialLoadedCount: paged?.items.length ?? 0,
+    initialTotal: paged?.total ?? 0,
+    run: ({required onProgress, required isCancelled}) => ref
+        .read(downloadTaskCenterProvider.notifier)
+        .loadAllPages(onProgress: onProgress, isCancelled: isCancelled),
+  );
+}
+
 /// 构建「下载任务」页头部（筛选/操作/多选态）。
 Widget buildDownloadTaskHeader({
   required BuildContext context,
@@ -58,10 +79,19 @@ Widget buildDownloadTaskHeader({
   required VoidCallback onManualAdd,
   required SelectionController<int> selection,
 }) {
-  final state = ref.watch(downloadTaskCenterProvider).value;
-  final filterUpdate =
-      state?.paged.filterUpdate ?? const FilterUpdateState.idle();
-  final hasItems = state?.paged.items.isNotEmpty ?? false;
+  final asyncState = ref.watch(downloadTaskCenterProvider);
+  final state = asyncState.value;
+  final paged = state?.paged;
+  final filterUpdate = paged?.filterUpdate ?? const FilterUpdateState.idle();
+  final loadedCount = paged?.items.length ?? 0;
+  final total = paged?.total ?? 0;
+  final hasItems = loadedCount > 0;
+  final isInitialLoading = asyncState.isLoading && state == null;
+  final canLoadAll =
+      paged != null &&
+      paged.hasMore &&
+      filterUpdate.isIdle &&
+      !isInitialLoading;
   final filter = state?.filter ?? DownloadTaskFilterState.initial;
   final clientOptions = state?.clientOptions ?? const <DownloadClientOption>[];
   final isMobile = AppPlatformScope.maybeOf(context) == AppPlatform.mobile;
@@ -86,26 +116,86 @@ Widget buildDownloadTaskHeader({
 
   final l10n = AppLocalizations.of(context);
   final summary = downloadTaskFilterSummary(filter, clientOptions, l10n);
+  final clientNames = <int, String>{
+    for (final option in clientOptions) option.id: option.name,
+  };
+  final clientIds = <int?>{
+    null,
+    ...clientNames.keys,
+    ?filter.clientId,
+  }.toList();
+
   return Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (!isMobile)
         AppGlassListHeader(
-          leading: AppGlassFilterPopover(
-            scrollable: true,
-            isDefault: filter.isDefault,
-            onReset: () =>
-                notifier.applyFilter(DownloadTaskFilterState.initial),
-            label: summary,
-            tooltip: l10n.downloadFilterTitle,
-            panelBuilder: (context) => DownloadTaskFilterSections(
-              filter: filter,
-              clientOptions: clientOptions,
-              onChanged: notifier.applyFilter,
-            ),
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: spacing.sm,
+            children: [
+              AppGlassSegmentedStrip<DownloadTaskStateFilter>(
+                items: <AppSegmentedItem<DownloadTaskStateFilter>>[
+                  for (final value in DownloadTaskStateFilter.values)
+                    AppSegmentedItem(value: value, label: value.label(l10n)),
+                ],
+                selected: filter.stateFilter,
+                onChanged: (value) =>
+                    notifier.applyFilter(filter.copyWith(stateFilter: value)),
+              ),
+              if (clientOptions.length >= 2)
+                AppGlassFilterPopoverPill(
+                  label: filter.clientId == null
+                      ? l10n.filterPillClient
+                      : (clientNames[filter.clientId] ??
+                            l10n.downloadFilterClientSpecified),
+                  active: filter.clientId != null,
+                  width: AppGlassPopover.compactWidth,
+                  contentBuilder: (context, close) =>
+                      AppFilterOptionSection<int?>(
+                        title: l10n.downloadClientFilterLabel,
+                        options: clientIds,
+                        selectedValue: filter.clientId,
+                        labelBuilder: (id) => id == null
+                            ? l10n.downloadFilterAllClients
+                            : (clientNames[id] ??
+                                  l10n.downloadFilterClientSpecified),
+                        onSelected: (value) {
+                          notifier.applyFilter(
+                            filter.copyWith(clientId: value),
+                          );
+                          close();
+                        },
+                      ),
+                ),
+              AppGlassInlineSearchField(
+                value: filter.search,
+                hintText: l10n.downloadSearchByMovieNumber,
+                clearTooltip: l10n.baseClearSearch,
+                onSubmitted: (value) =>
+                    notifier.applyFilter(filter.copyWith(search: value.trim())),
+              ),
+              if (!filter.isDefault)
+                AppTextButton(
+                  label: l10n.baseFilterReset,
+                  size: AppTextButtonSize.xSmall,
+                  onPressed: () =>
+                      notifier.applyFilter(DownloadTaskFilterState.initial),
+                ),
+            ],
           ),
+          trailingMeta: state != null
+              ? AppGlassHeaderMetaText(label: l10n.downloadTotalTasks(total))
+              : null,
           trailing: AppGlassHeaderGroup(
             children: <Widget>[
+              if (canLoadAll)
+                AppGlassHeaderButton(
+                  icon: Icons.keyboard_double_arrow_down_rounded,
+                  label: l10n.sharedLoadAllWithProgress(loadedCount, total),
+                  tooltip: l10n.sharedLoadAllTooltip,
+                  onTap: () => _openLoadAllDownloadTasks(context, ref),
+                ),
               AppGlassHeaderButton(
                 key: const Key('download-tasks-manual-add'),
                 icon: Icons.add_rounded,
@@ -194,37 +284,62 @@ class _DownloadSelectionHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final items =
-        ref.watch(downloadTaskCenterProvider).value?.paged.items ??
-        const <DownloadTaskRowState>[];
+    final paged = ref.watch(downloadTaskCenterProvider).value?.paged;
+    final items = paged?.items ?? const <DownloadTaskRowState>[];
+    final total = paged?.total ?? 0;
     final loadedIds = [for (final row in items) row.task.id];
     final selectionCount = selection.selectedCount;
-    final selectAllLabel = selection.isAllSelected(loadedIds)
+    final allSelected = isCappedAllSelected(selection, loadedIds);
+    final selectAllCount = math.min(loadedIds.length, maxBatchItems);
+    final selectAllLabel = allSelected
         ? l10n.downloadSelectionClearAll
-        : l10n.downloadSelectionSelectAll(loadedIds.length);
+        : l10n.downloadSelectionSelectAll(selectAllCount);
     final onToggleAll = loadedIds.isEmpty
         ? null
-        : () => selection.toggleSelectAll(loadedIds);
+        : () => toggleCappedSelectAll(context, selection, loadedIds);
+    final canLoadAll =
+        paged != null && paged.hasMore && paged.filterUpdate.isIdle;
+    final submitting = watchBatchOperationSubmitting(ref, const [
+      BatchOperationType.downloadTaskDelete,
+    ]);
 
     if (mobile) {
       return AppMobileSelectionHeader(
         key: const Key('download-tasks-selection-header'),
         selectionLabel: l10n.downloadSelectionCount(selectionCount),
-        onExitSelection: selection.exitSelection,
+        onExitSelection: submitting ? null : selection.exitSelection,
         selectAllTooltip: selectAllLabel,
-        onToggleAll: onToggleAll,
+        onToggleAll: submitting ? null : onToggleAll,
+        extraActions: <Widget>[
+          if (canLoadAll)
+            AppGlassIconButton(
+              tooltip: l10n.sharedLoadAllWithProgress(loadedIds.length, total),
+              icon: Icons.keyboard_double_arrow_down_rounded,
+              onPressed: submitting
+                  ? null
+                  : () => _openLoadAllDownloadTasks(context, ref),
+            ),
+        ],
       );
     }
 
-    final submitting = watchBatchOperationSubmitting(ref, const [
-      BatchOperationType.downloadTaskDelete,
-    ]);
     return AppGlassSelectionHeader(
       key: const Key('download-tasks-selection-header'),
       selectionLabel: l10n.downloadSelectionCount(selectionCount),
       selectAllLabel: selectAllLabel,
-      onToggleAll: onToggleAll,
-      onExitSelection: selection.exitSelection,
+      onToggleAll: submitting ? null : onToggleAll,
+      onExitSelection: submitting ? null : selection.exitSelection,
+      leadingActions: <AppGlassSelectionAction>[
+        if (canLoadAll)
+          AppGlassSelectionAction(
+            label: l10n.sharedLoadAllWithProgress(loadedIds.length, total),
+            tooltip: l10n.sharedLoadAllTooltip,
+            icon: Icons.keyboard_double_arrow_down_rounded,
+            onTap: submitting
+                ? null
+                : () => _openLoadAllDownloadTasks(context, ref),
+          ),
+      ],
       actions: <AppGlassSelectionAction>[
         AppGlassSelectionAction(
           label: l10n.downloadSelectionDelete(selectionCount),

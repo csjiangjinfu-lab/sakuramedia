@@ -21,6 +21,7 @@ class MovieSummaryActions {
     this.isSubscriptionUpdating,
     this.useDefaultSubscription = false,
     this.enableFeatureActions = false,
+    this.showActorNames = true,
     this.onBlacklisted,
     this.onUnblacklisted,
   });
@@ -32,6 +33,7 @@ class MovieSummaryActions {
   final bool Function(MovieListItemDto movie)? isSubscriptionUpdating;
   final bool useDefaultSubscription;
   final bool enableFeatureActions;
+  final bool showActorNames;
   final ValueChanged<MovieListItemDto>? onBlacklisted;
   final ValueChanged<MovieListItemDto>? onUnblacklisted;
 
@@ -60,6 +62,7 @@ class MovieSummaryActions {
         isSubscriptionUpdating?.call(movie) ??
         updatingMovieNumbers.contains(movie.movieNumber);
     return MovieSummaryCard(
+      key: ValueKey<String>(movie.movieNumber),
       movie: movie,
       rank: rank,
       secondaryLabel: secondaryLabel,
@@ -73,6 +76,7 @@ class MovieSummaryActions {
           ? null
           : (onTap: subscriptionTap, updating: updating),
       enableFeatureActions: enableFeatureActions,
+      showActorNames: showActorNames,
       onBlacklisted: onBlacklisted == null ? null : () => onBlacklisted!(movie),
       onUnblacklisted: onUnblacklisted == null
           ? null
@@ -125,22 +129,26 @@ class MovieSummarySliver extends ConsumerWidget {
     this.errorMessage,
     this.onErrorRetry,
     this.emptyMessage,
+    this.emptyBuilder,
     this.rankForMovie,
     this.secondaryLabelForMovie,
     this.trailingLabelForMovie,
     this.actions,
     this.selection,
+    this.showActorNames = true,
   });
 
   final List<MovieListItemDto> items;
   final String? errorMessage;
   final VoidCallback? onErrorRetry;
   final String? emptyMessage;
+  final WidgetBuilder? emptyBuilder;
   final int? Function(MovieListItemDto movie)? rankForMovie;
   final String? Function(MovieListItemDto movie)? secondaryLabelForMovie;
   final String? Function(MovieListItemDto movie)? trailingLabelForMovie;
   final MovieSummaryActions? actions;
   final MovieSummarySelection<MovieListItemDto>? selection;
+  final bool showActorNames;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -151,7 +159,18 @@ class MovieSummarySliver extends ConsumerWidget {
       errorMessage: errorMessage,
       onErrorRetry: onErrorRetry,
       emptyMessage: emptyMessage ?? l10n.widgetMovieEmptyList,
-      itemBuilder: (context, movie, index) => effectiveActions.buildCard(
+      emptyBuilder: emptyBuilder,
+      itemBuilder: (context, movie, index) => MovieSummaryActions(
+        onTap: effectiveActions.onTap,
+        onMenuRequest: effectiveActions.onMenuRequest,
+        onSubscriptionTap: effectiveActions.onSubscriptionTap,
+        isSubscriptionUpdating: effectiveActions.isSubscriptionUpdating,
+        useDefaultSubscription: effectiveActions.useDefaultSubscription,
+        enableFeatureActions: effectiveActions.enableFeatureActions,
+        showActorNames: effectiveActions.showActorNames && showActorNames,
+        onBlacklisted: effectiveActions.onBlacklisted,
+        onUnblacklisted: effectiveActions.onUnblacklisted,
+      ).buildCard(
         context,
         ref,
         movie,
@@ -175,6 +194,7 @@ class MovieSummaryRail extends ConsumerWidget {
     this.emptyMessage,
     this.secondaryLabelForMovie,
     this.actions,
+    this.showActorNames = true,
   });
 
   final List<MovieListItemDto> items;
@@ -183,6 +203,7 @@ class MovieSummaryRail extends ConsumerWidget {
   final String? emptyMessage;
   final String? Function(MovieListItemDto movie)? secondaryLabelForMovie;
   final MovieSummaryActions? actions;
+  final bool showActorNames;
 
   static const double _desktopCardWidthFactor = 0.75;
 
@@ -217,7 +238,17 @@ class MovieSummaryRail extends ConsumerWidget {
         final movie = items[index];
         return SizedBox(
           width: cardWidth,
-          child: effectiveActions.buildCard(
+          child: MovieSummaryActions(
+            onTap: effectiveActions.onTap,
+            onMenuRequest: effectiveActions.onMenuRequest,
+            onSubscriptionTap: effectiveActions.onSubscriptionTap,
+            isSubscriptionUpdating: effectiveActions.isSubscriptionUpdating,
+            useDefaultSubscription: effectiveActions.useDefaultSubscription,
+            enableFeatureActions: effectiveActions.enableFeatureActions,
+            showActorNames: effectiveActions.showActorNames && showActorNames,
+            onBlacklisted: effectiveActions.onBlacklisted,
+            onUnblacklisted: effectiveActions.onUnblacklisted,
+          ).buildCard(
             context,
             ref,
             movie,

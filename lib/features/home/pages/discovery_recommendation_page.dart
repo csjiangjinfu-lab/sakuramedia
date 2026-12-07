@@ -148,6 +148,9 @@ class _DiscoveryMovieListContent<
                     globalPosition,
                     isSubscribed: movie.isSubscribed,
                     isBlacklisted: movie.isBlacklisted,
+                    isWatched: movie.watchProgress?.finished ?? false,
+                    movieTitle: movie.title,
+                    movieCoverUrl: movie.preferredCoverUrl,
                   ),
             ),
           ),
@@ -168,7 +171,7 @@ class DiscoveryMomentsContent extends StatelessWidget {
     final pageSize = mobile ? 18 : 24;
     final provider = momentRecommendationFeedProvider(pageSize);
     final fallbackPath = mobile
-        ? mobileOverviewPath
+        ? mobileDiscoverPath
         : desktopDiscoverMomentsPath;
 
     return _DiscoveryPagedScaffold<
