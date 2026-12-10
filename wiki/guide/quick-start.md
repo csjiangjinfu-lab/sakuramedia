@@ -10,16 +10,9 @@ Once basic playback is working, add **[Automatic Downloads (qBittorrent + Indexe
 
 ## Install a Client
 
-Clients connect to your self-hosted SakuraMedia backend. Download a desktop installer first from [GitHub Releases](https://github.com/tinypinglite/sakuramedia/releases/latest) (initial setup is quickest on desktop):
+Clients connect to your self-hosted SakuraMedia backend. Starting on desktop is recommended for initial library, downloader, and selection policy setup.
 
-| Platform | Package Name | Install Notes |
-|---|---|---|
-| **Windows** | `sakuramedia-windows-<version>-setup-unsigned.exe` | Unsigned build; if SmartScreen appears, click **More info → Run anyway** |
-| **macOS (Apple Silicon)** | `sakuramedia-macos-<version>-arm64.dmg` | For M-series Macs; if macOS blocks the unnotarized app on first launch, allow it in **System Settings → Privacy & Security** |
-| **macOS (Intel)** | `sakuramedia-macos-<version>-x86_64.dmg` | For Intel Macs; allow launch in **Privacy & Security** as above |
-| **Linux (Beta)** | `sakuramedia-linux-<version>-x86_64.flatpak` | Requires Flatpak; install via `flatpak install --user <file>`. Embedded web login is not yet supported—use manual credentials for cloud drive libraries |
-| **Android** | `sakuramedia-android-<version>-release-signed.apk` | Sideload the APK directly |
-| **iOS** | `sakuramedia-ios-<version>-sidestore-ready.ipa` | Requires iOS 15.0+; sideload via SideStore, AltStore, or your own signing tool |
+Visit the **[Download page](/download)** for the latest installers across Windows, macOS (Apple Silicon / Intel), Linux (Flatpak Beta), Android, and iOS, along with platform-specific first-launch notes.
 
 ---
 
@@ -184,11 +177,10 @@ Core playback, thumbnail timelines, moments, and clips **do not** need vector se
 
 | Host Hardware | Recommended Image | Capabilities | Why This Choice |
 | --- | --- | --- | --- |
-| **ARM hosts** (Raspberry Pi, ARM NAS, Apple Silicon Docker, etc.) | `tinyping/mobileclip-embed-service:cpu` | Image search only | Ultra-lightweight (~362 MB image, ~263 MB peak RAM); runs smoothly even on low-power single-core CPUs (~13 img/s on 1 core) |
-| **AMD CPU / CPU-only x86 hosts** (including older CPUs without AVX/AVX2) | `tinyping/siglip2-embed-service:cpu` | Image + text search | Balanced accuracy with natural-language text search and non-AVX CPU compatibility; choose `mobileclip-embed-service:cpu` if RAM is tight or you only need fast image-to-image search |
-| **Intel iGPU below 12th Gen** (Gen9–Gen11: HD 500/600, UHD 600/630, etc.) | `tinyping/siglip2-embed-service:intel` | Image + text search | OpenVINO iGPU acceleration with fast throughput, text search support, and modest GPU load |
-| **Intel 12th Gen+ iGPU** (UHD 730/770, Iris Xe, N100/N150, Arc, etc.) | `tinyping/joytag-embed-service:intel` | Image search only | High-resolution 448×448 model with the strongest visual similarity accuracy for live-action / portrait scenes, well matched to 12th Gen+ iGPUs |
-| **NVIDIA GPU** | `tinyping/joytag-embed-service:cuda` | Image search only | CUDA acceleration (e.g., ~23 img/s and ~1.1 GB peak VRAM on RTX A2000) with top visual search accuracy; use `siglip2-embed-service:cuda` instead if you need text-to-frame search |
+| **No NVIDIA GPU (ARM / AMD / x86 CPU-only)**<br>Includes Raspberry Pi, ARM NAS, and older non-AVX x86 CPUs | `tinyping/mobileclip-embed-service:cpu` | Image search only | **Best default without an NVIDIA GPU**: lightweight JoyTag-distilled 768-dim model with solid CPU throughput even on single-core defaults for low-power hosts |
+| **Intel iGPU** (Gen9+: HD 500/600, UHD, Iris Xe, N100/N150, Arc, etc.) | `tinyping/mobileclip-embed-service:intel` | Image search only | OpenVINO-accelerated lightweight model with low GPU load and fast speed; 12th Gen+ iGPUs seeking maximum visual similarity can also try `tinyping/joytag-embed-service:intel` |
+| **Need text-to-frame search or keep existing setup** | `tinyping/siglip2-embed-service:{cpu,intel,cuda}` | Image + text search | The only model with a text tower for natural-language frame search; continue using the matching hardware variant if you need text search |
+| **NVIDIA GPU** | `tinyping/joytag-embed-service:cuda` | Image search only | CUDA acceleration (e.g., ~23 img/s and ~1.1 GB peak VRAM on RTX A2000) with top 448×448 visual search accuracy; use `siglip2-embed-service:cuda` instead if you need text-to-frame search |
 
 ::: info Model capabilities & resource notes
 - **Text-to-frame search (`Tt`)**: Only **`SigLIP2`** includes a text tower for natural-language scene search. **`MobileCLIP`** and **`JoyTag`** are image-only services (text search requests return HTTP `503`).
@@ -197,7 +189,7 @@ Core playback, thumbnail timelines, moments, and clips **do not** need vector se
 
 ::: code-group
 
-```yaml [ARM (MobileCLIP CPU)]
+```yaml [No NVIDIA GPU / CPU (MobileCLIP CPU)]
   qdrant:
     image: qdrant/qdrant:v1.20.2
     container_name: qdrant
@@ -222,7 +214,35 @@ Core playback, thumbnail timelines, moments, and clips **do not** need vector se
       IDLE_UNLOAD_SECONDS: "300"
 ```
 
-```yaml [AMD / General CPU (SigLIP2 CPU)]
+```yaml [Intel iGPU (MobileCLIP Intel)]
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    container_name: qdrant
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__HTTP_PORT: "6333"
+      QDRANT__LOG_LEVEL: "INFO"
+    volumes:
+      - ./sakuramedia-data/image-search-index:/qdrant/storage
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+
+  mobileclip-embed:
+    image: tinyping/mobileclip-embed-service:intel
+    container_name: mobileclip-embed
+    restart: unless-stopped
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "105"   # Run `getent group render` on the host and replace with your actual GID
+    environment:
+      CPU_CONCURRENCY: "1"
+      IDLE_UNLOAD_SECONDS: "300"
+```
+
+```yaml [Text + Image / CPU (SigLIP2 CPU)]
   qdrant:
     image: qdrant/qdrant:v1.20.2
     container_name: qdrant
@@ -248,7 +268,7 @@ Core playback, thumbnail timelines, moments, and clips **do not** need vector se
       TEXT_TOWER_ENABLED: "true"
 ```
 
-```yaml [Intel <12th Gen iGPU (SigLIP2 Intel)]
+```yaml [Text + Image / Intel iGPU (SigLIP2 Intel)]
   qdrant:
     image: qdrant/qdrant:v1.20.2
     container_name: qdrant
@@ -273,34 +293,6 @@ Core playback, thumbnail timelines, moments, and clips **do not** need vector se
       - "105"   # Run `getent group render` on the host and replace with your actual GID
     environment:
       CPU_CONCURRENCY: "1"
-```
-
-```yaml [Intel 12th Gen+ iGPU (JoyTag Intel)]
-  qdrant:
-    image: qdrant/qdrant:v1.20.2
-    container_name: qdrant
-    restart: unless-stopped
-    environment:
-      QDRANT__SERVICE__HTTP_PORT: "6333"
-      QDRANT__LOG_LEVEL: "INFO"
-    volumes:
-      - ./sakuramedia-data/image-search-index:/qdrant/storage
-    ulimits:
-      nofile:
-        soft: 65536
-        hard: 65536
-
-  joytag-embed:
-    image: tinyping/joytag-embed-service:intel
-    container_name: joytag-embed
-    restart: unless-stopped
-    devices:
-      - /dev/dri:/dev/dri
-    group_add:
-      - "105"   # Run `getent group render` on the host and replace with your actual GID
-    environment:
-      CPU_CONCURRENCY: "1"
-      IDLE_UNLOAD_SECONDS: "300"
 ```
 
 ```yaml [NVIDIA GPU (JoyTag CUDA)]
