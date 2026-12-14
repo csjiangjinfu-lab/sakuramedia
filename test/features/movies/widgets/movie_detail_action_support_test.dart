@@ -44,6 +44,8 @@ void main() {
       MovieDetailActionType.markWatched,
       MovieDetailActionType.toggleBlacklist,
       MovieDetailActionType.refreshMetadata,
+      MovieDetailActionType.manualScrape,
+      MovieDetailActionType.translateText,
     ]);
 
     final toggled = _descriptors(

@@ -4,6 +4,7 @@ import 'package:sakuramedia/features/movies/data/movie_detail_dto.dart';
 import 'package:sakuramedia/features/movies/data/movie_filter_state.dart';
 import 'package:sakuramedia/features/movies/providers/movie_detail_interaction_provider.dart';
 import 'package:sakuramedia/features/movies/widgets/movie_detail_inspector_panel.dart';
+import 'package:sakuramedia/features/movies/widgets/movie_manual_scrape_sheet.dart';
 import 'package:sakuramedia/features/player/data/cast_director.dart';
 import 'package:sakuramedia/features/player/data/external_player_channel.dart';
 import 'package:sakuramedia/features/player/data/external_player_models.dart';
@@ -33,6 +34,8 @@ enum MovieDetailActionType {
   markUnwatched,
   toggleBlacklist,
   refreshMetadata,
+  manualScrape,
+  translateText,
 }
 
 class MovieDetailActionDescriptor {
@@ -127,6 +130,16 @@ List<MovieDetailActionDescriptor> buildMovieDetailActionDescriptors({
       type: MovieDetailActionType.refreshMetadata,
       label: l10n.movieActionRefreshMetadata,
       icon: Icons.sync_rounded,
+    ),
+    MovieDetailActionDescriptor(
+      type: MovieDetailActionType.manualScrape,
+      label: l10n.movieActionManualScrape,
+      icon: Icons.manage_search_rounded,
+    ),
+    MovieDetailActionDescriptor(
+      type: MovieDetailActionType.translateText,
+      label: l10n.movieActionTranslateText,
+      icon: Icons.translate_rounded,
     ),
   ];
 }
@@ -419,6 +432,14 @@ Future<void> showAndExecuteMovieDetailActionMenu(
       );
       if (!context.mounted || !confirmed) return;
       await runWithFeedback(notifier.refreshMetadata);
+    case MovieDetailActionType.manualScrape:
+      await showMovieManualScrapeModal(
+        context: context,
+        movie: movie,
+        mobile: mobile,
+      );
+    case MovieDetailActionType.translateText:
+      await runWithFeedback(notifier.translateText);
     case MovieDetailActionType.toggleCollectionType:
       await runWithFeedback(
         () => notifier.toggleCollection(isCollection: derived.isCollection),
@@ -492,9 +513,10 @@ Future<bool> confirmDeleteMovieMedia(
   return showAppConfirmDialog(
     context,
     title: l10n.moviePageMediaDeleteTitle,
-    message:
-        '${l10n.moviePageMediaDeleteConfirm(sourceLabel)} '
-        '${l10n.moviePageMediaDeleteWarning}',
+    message: mediaItem.isExternalScan
+        ? l10n.moviePageMediaDeleteExternalConfirm(sourceLabel)
+        : '${l10n.moviePageMediaDeleteConfirm(sourceLabel)} '
+              '${l10n.moviePageMediaDeleteWarning}',
     confirmLabel: l10n.commonDelete,
     danger: true,
     dialogKey: mobile ? null : const Key('movie-media-delete-confirm-dialog'),
