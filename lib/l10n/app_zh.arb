@@ -2765,6 +2765,104 @@
   "smartPlaylistBasicInfoTitle": "基本信息",
   "smartPlaylistActorsTitle": "女优",
   "smartPlaylistAddActorsAction": "添加女优",
+  "smartPlaylistActorSubscriptionTitle": "女优订阅状态",
+  "smartPlaylistActorSubscriptionSubscribedSummary": "已订阅女优",
+  "smartPlaylistActorSubscriptionUnsubscribedSummary": "未订阅女优",
+  "smartPlaylistActorCountTitle": "出演人数",
+  "smartPlaylistActorCountOne": "1人",
+  "smartPlaylistActorCountTwo": "2人",
+  "smartPlaylistActorCountThree": "3人",
+  "smartPlaylistActorCountFourPlus": "4人+",
+  "smartPlaylistExcludeTagsTitle": "排除标签",
+  "smartPlaylistExcludeTagsAction": "添加排除标签",
+  "smartPlaylistExcludeTagCount": "排除 {count} 个标签",
+  "@smartPlaylistExcludeTagCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistMakersTitle": "厂商",
+  "smartPlaylistAddMakersAction": "添加厂商",
+  "smartPlaylistMakerSearchHint": "搜索厂商名称",
+  "smartPlaylistMakerEmpty": "暂无可用厂商",
+  "smartPlaylistMakerCount": "厂商 {count} 家",
+  "@smartPlaylistMakerCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistSeriesTitle": "系列",
+  "smartPlaylistAddSeriesAction": "添加系列",
+  "smartPlaylistSeriesSearchHint": "搜索系列名称",
+  "smartPlaylistSeriesEmpty": "暂无可用系列",
+  "smartPlaylistSeriesCount": "系列 {count} 个",
+  "@smartPlaylistSeriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistOptionMovieCount": "{count} 部",
+  "@smartPlaylistOptionMovieCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistAddSelectedCount": "添加已选 ({count})",
+  "@smartPlaylistAddSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistTimeSectionTitle": "时间范围",
+  "smartPlaylistReleaseRecentTitle": "发行滚动窗口",
+  "smartPlaylistAddedRecentTitle": "入库时间",
+  "smartPlaylistRecentDaysOption": "近 {days} 天",
+  "@smartPlaylistRecentDaysOption": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistRecentReleaseSummary": "近 {days} 天发行",
+  "@smartPlaylistRecentReleaseSummary": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistRecentAddedSummary": "近 {days} 天入库",
+  "@smartPlaylistRecentAddedSummary": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistPickerLoadFailed": "选项加载失败，请重试",
+  "smartPlaylistPickerNoMatch": "没有匹配的结果",
+  "smartPlaylistSelectedOptionsSummary": "已选 {count} 项：{names}",
+  "@smartPlaylistSelectedOptionsSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "smartPlaylistTypeSectionTitle": "类型",
   "smartPlaylistSortTitle": "排序",
   "smartPlaylistSortFieldTitle": "排序字段",
@@ -4699,7 +4797,7 @@
     }
   },
   "widgetDownloadDeleteFailure": "删除失败",
-  "widgetDownloadDeleteBlacklistNotice": "其中 {count} 个任务删除后，对应资源会加入资源黑名单，之后相同磁力/种子不会再次提交。",
+  "widgetDownloadDeleteBlacklistNotice": "其中 {count} 个任务删除后，对应资源会加入资源黑名单，之后相同资源不会再次提交。",
   "@widgetDownloadDeleteBlacklistNotice": {
     "placeholders": {
       "count": {
@@ -5147,6 +5245,53 @@
   "subscriptionActionViewFilesSubtitle": "查看下载任务里的文件",
   "subscriptionActionRetriggerImport": "重新导入",
   "subscriptionActionRetriggerImportSubtitle": "重提最新失败或跳过的导入任务",
+  "subscriptionActionResetSearch": "重置查询",
+  "subscriptionActionResetSearchSubtitle": "清零重试次数与错误记录，下一轮重新搜索",
+  "subscriptionResetSearchSuccess": "已重置查询状态，下一轮自动重新搜索",
+  "subscriptionResetSearchBatchSuccess": "已重置 {count} 部影片的查询状态",
+  "@subscriptionResetSearchBatchSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subscriptionBatchResetSearchWithCount": "重置查询（{count}）",
+  "@subscriptionBatchResetSearchWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subscriptionBatchNoResettableItems": "所选影片无需重置查询",
+  "subscriptionResetAllAction": "重置全部（{count}）",
+  "@subscriptionResetAllAction": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subscriptionResetAllConfirmLabel": "全部重置",
+  "subscriptionResetAllExhaustedConfirmTitle": "重置全部已放弃的订阅？",
+  "subscriptionResetAllExhaustedConfirmMessage": "{count} 部影片将回到待查队列，下一轮定时任务重新搜索资源。已判死的种子仍在黑名单中，不会重试同一个。",
+  "@subscriptionResetAllExhaustedConfirmMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subscriptionResetAllFailedConfirmTitle": "重置全部查询出错的订阅？",
+  "subscriptionResetAllFailedConfirmMessage": "{count} 部影片将清除错误记录并回到待查队列，下一轮定时任务重新搜索资源。",
+  "@subscriptionResetAllFailedConfirmMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "subscriptionActionSearchMagnet": "磁力搜索",
   "subscriptionActionSearchMagnetSubtitle": "手动搜索资源并提交下载",
   "subscriptionActionDeleteDownloads": "删除下载任务",
@@ -5889,12 +6034,14 @@
   "widgetMovieMagnetSubmitFailed": "提交下载失败",
   "widgetMovieMagnetIndexerLabel": "索引器",
   "widgetMovieMagnetTypeLabel": "类型",
+  "widgetMovieMagnetProtocolLabel": "协议",
   "widgetMovieMagnetSeedersLabel": "做种",
   "widgetMovieMagnetSizeLabel": "体积",
   "widgetMovieMagnetSourceUriLabel": "资源地址",
   "widgetMovieMagnetUriCopied": "资源地址已复制",
   "widgetMovieMagnetCopyFailed": "复制失败，请手动选择地址",
   "widgetMovieMagnetSubmitDownload": "提交下载",
+  "widgetMovieMagnetNoCompatibleClient": "无兼容下载器",
   "widgetMovieMagnetUriMissing": "资源地址缺失",
   "widgetMoviePlay": "播放",
   "widgetMovieSubscribeMovie": "订阅影片",
@@ -6389,6 +6536,7 @@
   "downloadSelectionSizeInvalid": "请输入有效体积",
   "downloadSelectionMaxSizeTooSmall": "最大体积不能小于最小体积",
   "downloadSelectionMinSeedersLabel": "最低做种数",
+  "downloadSelectionMinSeedersHelper": "仅适用于 BT/PT 种子，eD2k 链接不受此限制",
   "downloadSelectionSeedersInvalid": "做种数必须是大于等于 0 的整数",
   "downloadSelectionMaxAgeLabel": "最大发布天数",
   "downloadSelectionMaxAgeInvalid": "发布天数必须是 1–36500 的整数",
@@ -6818,6 +6966,7 @@
   "downloadResourceProtocolAll": "全部协议",
   "downloadResourceProtocolEd2k": "eD2k",
   "downloadResourceProtocolMagnet": "磁力",
+  "downloadResourceProtocolTorrent": "种子",
   "downloadResourceProtocolTorrentMagnet": "种子转磁力",
   "downloadResourceProtocolHttp": "HTTP",
   "downloadResourceProtocolWithCount": "{label} ({count})",
