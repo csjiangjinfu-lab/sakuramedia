@@ -38,6 +38,10 @@
 <p align="center">
   Raw files may come and go — the moments and clips that moved you should stay forever.<br />
   <a href="https://tinypinglite.github.io/sakuramedia/guide/collection-strategy"><strong>Why I built SakuraMedia →</strong></a>
+  ·
+  <a href="https://tinypinglite.github.io/sakuramedia/guide/zero-migration-existing-library"><strong>Zero-migration scan guide →</strong></a>
+  ·
+  <a href="https://tinypinglite.github.io/sakuramedia/guide/coexist-with-emby-jellyfin"><strong>Use with Emby / Jellyfin / fnOS →</strong></a>
 </p>
 
 ## Why SakuraMedia
@@ -193,6 +197,8 @@ A multi-bay NAS is optional — the backend runs on any Linux box, mini PC, or V
 | **Linux (Beta)** | `sakuramedia-linux-<version>-x86_64.flatpak` | Requires Flatpak (`flatpak install --user <file>`); use manual credential login for cloud providers |
 | **Android** | `sakuramedia-android-<version>-release-signed.apk` | Direct APK install |
 | **iOS** | `sakuramedia-ios-<version>-sidestore-ready.ipa` | Requires iOS 15.0+; sideload via SideStore / AltStore or your own signing certificate |
+
+> **About the Web edition**: The official backend image also bundles a Web edition on the same port, but it is **not recommended**—it is untested and comes with no guarantee of feature availability. Please install the native client for your platform above.
 
 ## Build from Source
 

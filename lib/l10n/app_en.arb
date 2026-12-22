@@ -260,7 +260,8 @@
     }
   },
   "configSchedulerTitle": "Scheduler frequency",
-  "configSchedulerTip": "Cron syntax: minute hour day month weekday (*/N for every N, comma lists, hyphen ranges). The worker concurrency controls how many ordinary tasks run at once. Changes take effect after restarting the container.",
+  "configSchedulerTip": "Worker concurrency controls how many ordinary tasks run at once and takes effect after restarting the container. Individual job toggles and schedules have moved to Task Center and apply immediately.",
+  "configSchedulerMovedHint": "Job toggles and schedules now live in Task Center. Open a job's schedule settings icon there to edit them with immediate effect.",
   "configWorkerSectionTitle": "Ordinary task execution",
   "configWorkerConcurrencyLabel": "Ordinary task concurrency",
   "configWorkerConcurrencyHelper": "Import and storage transfer tasks use separate concurrency and are not affected.",
@@ -295,38 +296,6 @@
   },
   "errorAdvancedSettingsLoadFailed": "Failed to load advanced settings",
   "errorAdvancedSettingsSaveFailed": "Failed to save advanced settings",
-  "configCronGroupDownloadImport": "Downloads / import",
-  "configCronGroupScrapeBackfill": "Scraping / backfill",
-  "configCronGroupRecommendation": "Recommendations",
-  "configCronGroupMaintenance": "Checks / cleanup",
-  "taskNameActorSubscriptionSync": "Subscribed actor movie sync",
-  "taskNameSubscribedMovieAutoDownload": "Auto-download subscribed missing movies",
-  "taskNameDownloadTaskSync": "Download task status sync",
-  "taskNameDownloadTaskAutoImport": "Auto-import completed downloads",
-  "taskNameMovieStatsSync": "Movie stats and heat sync",
-  "taskNameMediaFileHashBackfill": "Media file hash backfill",
-  "taskNameMediaFileScan": "Media file scan",
-  "taskNameMediaThumbnailGeneration": "Media thumbnail generation",
-  "taskNameImageSearchIndex": "Image search index build",
-  "taskNameMovieSimilarityRecompute": "Movie similarity recompute",
-  "taskNameMomentRecommendationGenerate": "Recommended moment generation",
-  "taskNameDailyRecommendationGenerate": "Daily recommendation snapshot generation",
-  "taskNameActivityRecordCleanup": "Task record cleanup",
-  "taskNameGfriendsFiletreeRefresh": "GFriends cache refresh",
-  "taskHelpActorSubscriptionSync": "Periodically sync release lists for subscribed actors and import new movie records.",
-  "taskHelpSubscribedMovieAutoDownload": "Automatically download subscribed movies that are missing.",
-  "taskHelpDownloadTaskSync": "Sync download task status.",
-  "taskHelpDownloadTaskAutoImport": "Import completed download tasks.",
-  "taskHelpMovieStatsSync": "Refresh movie interaction stats and heat through the bound plugin.",
-  "taskHelpMediaFileHashBackfill": "Backfill missing media file hashes.",
-  "taskHelpMediaFileScan": "Validate media files against the storage provider's listing.",
-  "taskHelpMediaThumbnailGeneration": "Generate media thumbnails.",
-  "taskHelpImageSearchIndex": "Build the image search index.",
-  "taskHelpMovieSimilarityRecompute": "Recompute movie similarity offline.",
-  "taskHelpMomentRecommendationGenerate": "Generate recommended moments.",
-  "taskHelpDailyRecommendationGenerate": "Generate the daily recommendation snapshot.",
-  "taskHelpActivityRecordCleanup": "Clean up notifications and task run data in the task center.",
-  "taskHelpGfriendsFiletreeRefresh": "Refresh the GFriends Filetree cache.",
   "relativeTimeJustNow": "Just now",
   "relativeTimeMinutesAgo": "{count} min ago",
   "@relativeTimeMinutesAgo": {
@@ -3054,6 +3023,73 @@
   "activityTaskStateCompleted": "Completed",
   "activityTaskStateFailed": "Failed",
   "activityTaskStatePending": "Queued",
+  "activityTaskStateCancelled": "Cancelled",
+  "activityTaskCancelAction": "Cancel",
+  "activityTaskCancelling": "Cancelling…",
+  "activityTaskCancelConfirmTitle": "Cancel running task",
+  "activityTaskCancelConfirmAction": "Stop task",
+  "activityTaskCancelConfirmMessage": "\"{name}\" will stop safely after its current item finishes. Completed work is kept.",
+  "@activityTaskCancelConfirmMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityTaskCancelSubmitted": "Cancellation requested",
+  "activityTaskCancelled": "Task cancelled",
+  "activityTaskCancelFailed": "Failed to cancel task",
+  "activityJobScheduleTitle": "Schedule settings",
+  "activityJobScheduleEditTooltip": "Edit schedule",
+  "activityJobScheduleEnabledLabel": "Auto schedule",
+  "activityJobScheduleEnabledSubtitle": "Runs on schedule and via upstream pipelines. Manual runs remain available when off.",
+  "activityJobScheduleCoreWarningTitle": "Disable core task?",
+  "activityJobScheduleCoreWarningConfirm": "Disable",
+  "activityJobScheduleCoreWarningMessage": "Disabling \"{name}\" may pause download sync, auto-import, or external library scan workflows. Continue?",
+  "@activityJobScheduleCoreWarningMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityJobSchedulePaused": "Schedule off",
+  "activityJobNextRunClock": "Next {time}",
+  "@activityJobNextRunClock": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "activityJobScheduleModeLabel": "Frequency",
+  "activityJobScheduleModeMinutes": "Every N min",
+  "activityJobScheduleModeHours": "Every N hr",
+  "activityJobScheduleModeDaily": "Daily",
+  "activityJobScheduleModeWeekly": "Weekly",
+  "activityJobScheduleModeCustom": "Custom cron",
+  "activityJobScheduleIntervalLabel": "Interval",
+  "activityJobScheduleMinutesUnit": "min",
+  "activityJobScheduleHoursUnit": "hr",
+  "activityJobScheduleTimeLabel": "Time",
+  "activityJobScheduleWeekdayLabel": "Weekday",
+  "activityJobScheduleCronLabel": "Cron expression",
+  "activityJobScheduleCronHelper": "5-field format: minute hour day month weekday (e.g. */30 * * * *)",
+  "activityJobScheduleInvalidRange": "Enter an integer between {min} and {max}",
+  "@activityJobScheduleInvalidRange": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "activityJobScheduleInvalidTime": "Use 24-hour HH:mm format",
+  "activityJobScheduleSaved": "Schedule saved and applied",
+  "activityJobScheduleSaveFailed": "Failed to save schedule",
+  "activityJobScheduleCoreDisabledHint": "This job is blocked by a prerequisite service and cannot be scheduled.",
   "activityTriggerScheduled": "Scheduled",
   "activityTriggerManual": "Manual",
   "activityTriggerStartup": "Startup",
@@ -6539,8 +6575,6 @@
     }
   },
   "configTabStrmExport": "STRM export",
-  "taskNameStrmExportSync": "STRM export sync",
-  "taskHelpStrmExportSync": "Incrementally export movie .strm, movie.nfo, artwork, and external subtitles.",
   "strmExportLoadFailed": "Failed to load STRM export settings",
   "strmExportLoadFailedFallback": "Failed to load STRM export settings. Please try again later.",
   "strmExportSaved": "STRM export settings saved",
@@ -7512,10 +7546,6 @@
       }
     }
   },
-  "taskNameMovieSummaryBackfill": "Movie summary backfill",
-  "taskHelpMovieSummaryBackfill": "Backfill missing original summaries using metadata sources that provide summaries.",
-  "taskNameMovieTranslationSync": "Movie title & summary translation",
-  "taskHelpMovieTranslationSync": "Translate movie titles and summaries on schedule by priority.",
   "movieActionTranslateText": "Translate title & summary",
   "movieActionTranslateTextFailed": "Failed to translate title and summary",
   "movieActionTranslateTextFailedWithReason": "Translation failed: {reason}",
@@ -7667,5 +7697,11 @@
   "demoModeResetSuccess": "Demo data reset",
   "demoModeQuickStartAction": "Self-host Guide",
   "demoModeCollapseTooltip": "Minimize demo bar",
-  "demoModeExpandTooltip": "Expand demo bar"
+  "demoModeExpandTooltip": "Expand demo bar",
+  "webUsageNoticeTitle": "Web Version Notice",
+  "webUsageNoticeDescription": "The web version is only intended as a lightweight fallback. Due to browser limitations, external subtitles, casting, some video codecs, and direct plugin downloads are unavailable. Using a native client is strongly recommended.",
+  "webUsageNoticeDownloadClient": "Download Client",
+  "webUsageNoticeContinue": "Continue on Web",
+  "pluginMarketWebDownloadUnsupported": "Direct plugin downloads are not supported on Web. Use a native client or upload the .zip package manually.",
+  "widgetMoviePlayerWebPlaybackUnavailable": "Your browser may not support this video codec, or the stream is temporarily unavailable. Try playing it in a native client."
 }

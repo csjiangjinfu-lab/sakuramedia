@@ -38,6 +38,10 @@
 <p align="center">
   原片可以有来有去，真正打动过你的时刻与片段应该留下来。<br />
   <a href="https://tinypinglite.github.io/sakuramedia/zh-CN/guide/collection-strategy"><strong>为什么做 SakuraMedia →</strong></a>
+  ·
+  <a href="https://tinypinglite.github.io/sakuramedia/zh-CN/guide/zero-migration-existing-library"><strong>存量片库零迁移接入 →</strong></a>
+  ·
+  <a href="https://tinypinglite.github.io/sakuramedia/zh-CN/guide/coexist-with-emby-jellyfin"><strong>与 Emby / Jellyfin / 飞牛共存 →</strong></a>
 </p>
 
 ## 为什么选择 SakuraMedia
@@ -192,6 +196,8 @@
 | **Linux (Beta)** | `sakuramedia-linux-<版本>-x86_64.flatpak` | 需已安装 Flatpak，执行 `flatpak install --user <文件>`；网盘库请用手动凭据登录 |
 | **Android** | `sakuramedia-android-<版本>-release-signed.apk` | 直接安装 APK |
 | **iOS** | `sakuramedia-ios-<版本>-sidestore-ready.ipa` | 需 iOS 15.0+，通过 SideStore / AltStore 或自签工具侧载 |
+
+> **关于网页版**：官方后端镜像也在同一端口内置了网页版，但**不建议使用**——网页版未经测试，不保证任何功能可用性，请优先下载安装上方对应平台的原生客户端。
 
 ---
 

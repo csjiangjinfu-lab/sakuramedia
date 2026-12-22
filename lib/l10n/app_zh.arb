@@ -260,7 +260,8 @@
     }
   },
   "configSchedulerTitle": "定时任务频率",
-  "configSchedulerTip": "Cron 语法：分 时 日 月 周（*/N 每隔 N，逗号列表，连字符区间）；普通任务并发数控制同时执行的任务数量。修改后需要重启容器才生效。",
+  "configSchedulerTip": "普通任务并发数控制同时执行的任务数量，修改后需要重启容器生效。各定时任务的开关与执行周期已移至任务中心调整，修改后立即生效。",
+  "configSchedulerMovedHint": "各任务的自动调度开关与执行周期已移至任务中心，点击对应任务的调度设置图标即可修改并立即生效。",
   "configWorkerSectionTitle": "普通任务执行",
   "configWorkerConcurrencyLabel": "普通任务并发数",
   "configWorkerConcurrencyHelper": "导入和存储迁移任务使用独立并发，不受此设置影响。",
@@ -295,38 +296,6 @@
   },
   "errorAdvancedSettingsLoadFailed": "高级设置加载失败",
   "errorAdvancedSettingsSaveFailed": "保存高级设置失败",
-  "configCronGroupDownloadImport": "下载 / 导入",
-  "configCronGroupScrapeBackfill": "抓取 / 回填",
-  "configCronGroupRecommendation": "推荐",
-  "configCronGroupMaintenance": "巡检 / 清理",
-  "taskNameActorSubscriptionSync": "订阅演员影片同步",
-  "taskNameSubscribedMovieAutoDownload": "已订阅缺失影片自动下载",
-  "taskNameDownloadTaskSync": "下载任务状态同步",
-  "taskNameDownloadTaskAutoImport": "已完成下载自动导入",
-  "taskNameMovieStatsSync": "影片互动数与热度同步",
-  "taskNameMediaFileHashBackfill": "媒体文件哈希补算",
-  "taskNameMediaFileScan": "媒体文件巡检",
-  "taskNameMediaThumbnailGeneration": "媒体缩略图生成",
-  "taskNameImageSearchIndex": "图像搜索索引构建",
-  "taskNameMovieSimilarityRecompute": "影片相似度重算",
-  "taskNameMomentRecommendationGenerate": "推荐时刻生成",
-  "taskNameDailyRecommendationGenerate": "每日推荐快照生成",
-  "taskNameActivityRecordCleanup": "任务记录清理",
-  "taskNameGfriendsFiletreeRefresh": "GFriends 缓存刷新",
-  "taskHelpActorSubscriptionSync": "定时同步已订阅演员的作品列表，并将新影片资料导入本地库。",
-  "taskHelpSubscribedMovieAutoDownload": "自动下载已订阅但缺失的影片。",
-  "taskHelpDownloadTaskSync": "同步下载任务状态。",
-  "taskHelpDownloadTaskAutoImport": "导入已完成的下载任务。",
-  "taskHelpMovieStatsSync": "通过绑定的互动数插件刷新影片互动数与热度。",
-  "taskHelpMediaFileHashBackfill": "补算缺失的媒体文件哈希。",
-  "taskHelpMediaFileScan": "用存储提供方清单校验媒体文件有效性。",
-  "taskHelpMediaThumbnailGeneration": "生成媒体缩略图。",
-  "taskHelpImageSearchIndex": "生成图片搜索索引。",
-  "taskHelpMovieSimilarityRecompute": "离线重算影片相似度。",
-  "taskHelpMomentRecommendationGenerate": "生成推荐时刻。",
-  "taskHelpDailyRecommendationGenerate": "生成每日推荐快照。",
-  "taskHelpActivityRecordCleanup": "清理任务中心的通知与任务运行数据。",
-  "taskHelpGfriendsFiletreeRefresh": "刷新 GFriends Filetree 缓存。",
   "relativeTimeJustNow": "刚刚",
   "relativeTimeMinutesAgo": "{count} 分钟前",
   "@relativeTimeMinutesAgo": {
@@ -3054,6 +3023,73 @@
   "activityTaskStateCompleted": "已完成",
   "activityTaskStateFailed": "失败",
   "activityTaskStatePending": "排队中",
+  "activityTaskStateCancelled": "已取消",
+  "activityTaskCancelAction": "取消",
+  "activityTaskCancelling": "取消中…",
+  "activityTaskCancelConfirmTitle": "取消运行中任务",
+  "activityTaskCancelConfirmAction": "确认取消",
+  "activityTaskCancelConfirmMessage": "将通知「{name}」在当前处理项结束后安全停止，已完成的数据会保留。",
+  "@activityTaskCancelConfirmMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityTaskCancelSubmitted": "已发送取消请求",
+  "activityTaskCancelled": "任务已取消",
+  "activityTaskCancelFailed": "取消任务失败",
+  "activityJobScheduleTitle": "调度设置",
+  "activityJobScheduleEditTooltip": "调整自动执行与周期",
+  "activityJobScheduleEnabledLabel": "自动调度",
+  "activityJobScheduleEnabledSubtitle": "开启后按设定周期及上下游流水线自动执行；关闭后仍可手动运行一次。",
+  "activityJobScheduleCoreWarningTitle": "关闭核心任务提醒",
+  "activityJobScheduleCoreWarningConfirm": "确定关闭",
+  "activityJobScheduleCoreWarningMessage": "关闭「{name}」可能影响下载同步、自动导入或外部库扫描链路，确定关闭自动调度吗？",
+  "@activityJobScheduleCoreWarningMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityJobSchedulePaused": "已关闭调度",
+  "activityJobNextRunClock": "下次 {time}",
+  "@activityJobNextRunClock": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "activityJobScheduleModeLabel": "执行频率",
+  "activityJobScheduleModeMinutes": "每 N 分钟",
+  "activityJobScheduleModeHours": "每 N 小时",
+  "activityJobScheduleModeDaily": "每天",
+  "activityJobScheduleModeWeekly": "每周",
+  "activityJobScheduleModeCustom": "自定义 Cron",
+  "activityJobScheduleIntervalLabel": "间隔",
+  "activityJobScheduleMinutesUnit": "分钟",
+  "activityJobScheduleHoursUnit": "小时",
+  "activityJobScheduleTimeLabel": "执行时间",
+  "activityJobScheduleWeekdayLabel": "星期",
+  "activityJobScheduleCronLabel": "Cron 表达式",
+  "activityJobScheduleCronHelper": "5 段格式：分 时 日 月 周（如 */30 * * * *）",
+  "activityJobScheduleInvalidRange": "请输入 {min}–{max} 之间的整数",
+  "@activityJobScheduleInvalidRange": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "activityJobScheduleInvalidTime": "请使用 24 小时制 HH:mm 格式",
+  "activityJobScheduleSaved": "调度设置已保存并立即生效",
+  "activityJobScheduleSaveFailed": "保存调度设置失败",
+  "activityJobScheduleCoreDisabledHint": "该任务受前置服务状态限制，当前无法开启调度。",
   "activityTriggerScheduled": "定时触发",
   "activityTriggerManual": "手动触发",
   "activityTriggerStartup": "启动触发",
@@ -6692,8 +6728,6 @@
     }
   },
   "configTabStrmExport": "STRM 导出",
-  "taskNameStrmExportSync": "STRM 导出同步",
-  "taskHelpStrmExportSync": "按配置增量导出影片 .strm、movie.nfo、封面与外挂字幕。",
   "strmExportLoadFailed": "STRM 导出配置加载失败",
   "strmExportLoadFailedFallback": "STRM 导出配置加载失败，请稍后重试。",
   "strmExportSaved": "STRM 导出配置已保存",
@@ -7665,10 +7699,6 @@
       }
     }
   },
-  "taskNameMovieSummaryBackfill": "影片存量简介补全",
-  "taskHelpMovieSummaryBackfill": "按元数据源简介能力为存量缺失简介影片补齐原文简介。",
-  "taskNameMovieTranslationSync": "影片标题与简介翻译",
-  "taskHelpMovieTranslationSync": "定时按优先级翻译影片标题与简介。",
   "movieActionTranslateText": "翻译标题与简介",
   "movieActionTranslateTextFailed": "翻译标题与简介失败",
   "movieActionTranslateTextFailedWithReason": "翻译失败：{reason}",
@@ -7820,5 +7850,11 @@
   "demoModeResetSuccess": "演示数据已重置",
   "demoModeQuickStartAction": "部署指南",
   "demoModeCollapseTooltip": "收起演示提示",
-  "demoModeExpandTooltip": "展开演示提示"
+  "demoModeExpandTooltip": "展开演示提示",
+  "webUsageNoticeTitle": "网页版使用提示",
+  "webUsageNoticeDescription": "网页版仅作为临时轻量入口，受浏览器限制不支持外挂字幕、投屏、部分视频编码及在线插件下载，不建议作为主力端长期使用。推荐使用原生客户端以获得完整体验。",
+  "webUsageNoticeDownloadClient": "下载客户端",
+  "webUsageNoticeContinue": "继续使用网页版",
+  "pluginMarketWebDownloadUnsupported": "网页版暂不支持在线下载插件，请使用原生客户端或手动下载 .zip 后上传安装",
+  "widgetMoviePlayerWebPlaybackUnavailable": "浏览器可能不支持当前视频编码，或视频源暂时不可用。建议使用原生客户端播放。"
 }

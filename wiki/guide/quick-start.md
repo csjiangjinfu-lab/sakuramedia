@@ -1,5 +1,6 @@
 ---
 outline: [2, 3]
+description: "Deploy the SakuraMedia backend in 10 minutes with Docker Compose and PostgreSQL, sign in with a native client, import or scan your movies, and start watching."
 ---
 
 # 10-Minute Setup & First Play
@@ -98,6 +99,10 @@ Wait until `postgres` shows `healthy` and `sakuramedia` shows `running`, then op
 
 - **Server URL**: `http://<your-server-ip>:38000` (you can switch between English and Chinese in the top-right corner of the sign-in screen)
 - **Default username / password**: `account` / `account`
+
+::: warning About the built-in Web edition
+The official backend image also bundles a Web edition on the same port (`http://<your-server-ip>:38000`), but it is **not recommended**—it is untested, comes with no guarantee of feature availability, and lacks native decoding/features due to browser limits. Please install the native client for your platform.
+:::
 
 First things after signing in: go to **Manage → System Settings → Account security** to change the default username and password, then open **Manage → System Overview** and click **Start check** on the Component diagnostics bar to verify the built-in metadata sources pass in green.
 

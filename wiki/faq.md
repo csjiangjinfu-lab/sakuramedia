@@ -1,5 +1,6 @@
 ---
 outline: [2, 3]
+description: "Troubleshooting FAQ for SakuraMedia: metadata plugins and proxies, R18.dev sync, read-only scan libraries, unmatched files, playback, orphan moments, visual search, telemetry, and STRM export."
 ---
 
 # Troubleshooting FAQ
@@ -82,6 +83,15 @@ Fresh installs ship with a default **Local Storage** connection already created,
 
 To prevent small-file reads (`.nfo`, artwork, subtitles) from triggering cloud drive rate limits, sidecar reading is enabled only on providers that support it (such as local storage). Cloud scan libraries extract catalog numbers from filenames and scrape metadata online.
 
+### How do I handle "Unmatched" files in a Scan Library?
+
+Videos with messy filenames, missing catalog numbers, incomplete NFOs, or temporary scrape errors are kept out of your clean catalog and routed to the library's **Unmatched** tab:
+1. **Filename or transient scrape failure**: Rename the file or add a matching NFO so the next scan automatically re-matches it; if a proxy or network blip caused the failure, click Retry (single or Retry all).
+2. **Missing from online sources**: Use **Search & match** across local movies and enabled metadata plugins, or **Create manually** to add custom metadata and link it.
+3. **Misc videos you do not want indexed**: Move them to **Ignored** (reversible anytime) to keep the unmatched badge clean.
+
+See [Zero-Migration Guide for Existing Libraries](/guide/zero-migration-existing-library) and [Storage Connections & Scan Libraries](/manual/media-libraries) for full details.
+
 ### Why were some videos skipped as "too small" during import?
 
 To avoid importing short trailers and sample clips as full movies, SakuraMedia skips files smaller than `256 MiB` by default. To import shorter videos, lower `[media].allowed_min_video_file_size` in **Advanced settings** or `config.toml`.
@@ -92,6 +102,10 @@ SakuraMedia uses **signed direct streaming from the backend + native hardware de
 
 1. If cloud drive 302 direct links are throttled or blocked by your ISP or client network, configure **System Settings → Client proxy** or switch the library / external player to proxy streaming mode.
 2. For poorly muxed files with bad audio/video interleaving, the player prompts to switch to compatible demuxed playback or muted fallback; on desktop and Android you can also hand playback off to IINA, PotPlayer, or MPV in one click.
+
+### Why do some videos fail to play in the Web edition, or why are external subtitles, casting, and online plugin downloads missing?
+
+Although the backend image bundles a Web edition on the same port, it is **not recommended**—it is untested and comes with no guarantee of feature availability. Due to browser sandbox and codec limits, it also lacks external subtitles, DLNA casting, external player handoff, some video codecs/containers, and direct plugin downloads. Please install the native client for your platform from the [Download page](/download). To override the static directory, see [`SAKURAMEDIA_WEB_DIR` in Configuration](/guide/config#environment-variables).
 
 ---
 
