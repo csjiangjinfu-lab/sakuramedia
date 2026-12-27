@@ -219,6 +219,7 @@ class MoviePlayer extends Notifier<MoviePlayerState> {
   final ValueNotifier<int?> _activeThumbnailIndexNotifier = ValueNotifier<int?>(
     null,
   );
+  bool? _scrollLockBeforeClipMode;
   int _loadVersion = 0;
   int _thumbnailVersion = 0;
   int _subtitleVersion = 0;
@@ -255,6 +256,7 @@ class MoviePlayer extends Notifier<MoviePlayerState> {
     final requestVersion = ++_loadVersion;
     _thumbnailVersion += 1;
     _subtitleVersion += 1;
+    _scrollLockBeforeClipMode = null;
     _progressController.reset();
     state = state._copyWith(
       isLoading: true,
@@ -436,6 +438,7 @@ class MoviePlayer extends Notifier<MoviePlayerState> {
   }
 
   void toggleThumbnailScrollLock() {
+    _scrollLockBeforeClipMode = null;
     state = state._copyWith(
       isThumbnailScrollLocked: !state.isThumbnailScrollLocked,
     );
@@ -443,11 +446,20 @@ class MoviePlayer extends Notifier<MoviePlayerState> {
 
   void toggleClipSelectionMode() {
     final entering = !state.clipSelectionMode;
+    final bool nextScrollLocked;
+    if (entering) {
+      _scrollLockBeforeClipMode = state.isThumbnailScrollLocked;
+      nextScrollLocked = false;
+    } else {
+      nextScrollLocked =
+          _scrollLockBeforeClipMode ?? state.isThumbnailScrollLocked;
+      _scrollLockBeforeClipMode = null;
+    }
     state = state._copyWith(
       clipSelectionMode: entering,
       clipStartIndex: null,
       clipEndIndex: null,
-      isThumbnailScrollLocked: entering ? false : state.isThumbnailScrollLocked,
+      isThumbnailScrollLocked: nextScrollLocked,
     );
   }
 

@@ -203,6 +203,7 @@ void main() {
 
     expect(find.byKey(const Key('login-error-message')), findsOneWidget);
     expect(find.text('用户名或密码错误'), findsOneWidget);
+    expect(find.text('初始默认：account'), findsNWidgets(2));
     expect(
       find.byKey(const Key('login-local-network-permission-hint')),
       findsNothing,
@@ -240,6 +241,61 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets(
+    'compact short viewports scroll cleanly without RenderFlex overflow',
+    (tester) async {
+      final sessionStore = SessionStore.inMemory();
+      final bundle = await createTestApiBundle(sessionStore);
+      addTearDown(bundle.dispose);
+      addTearDown(sessionStore.dispose);
+      addTearDown(tester.view.reset);
+
+      for (final viewport in const <({Size size, bool mobile})>[
+        (size: Size(800, 600), mobile: false),
+        (size: Size(375, 580), mobile: true),
+      ]) {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = viewport.size;
+
+        await pumpWithProviders(
+          tester,
+          home: LoginPage(
+            platform: viewport.mobile
+                ? AppPlatform.mobile
+                : AppPlatform.desktop,
+          ),
+          bundle: bundle,
+          mobile: viewport.mobile,
+          physicalSize: viewport.size,
+          wrap: (child) => child,
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final submitButton = find.byKey(const Key('login-submit-button'));
+        await tester.ensureVisible(submitButton);
+        await tester.pumpAndSettle();
+        await tester.tap(submitButton);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final scrollState = tester.state<ScrollableState>(
+          find.descendant(
+            of: find.byType(SingleChildScrollView),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
+            ),
+          ),
+        );
+        expect(scrollState.position.maxScrollExtent, greaterThan(0));
+      }
+    },
+  );
 }
 
 Future<TestApiBundle> _pumpLogin(WidgetTester tester) async {
