@@ -3956,6 +3956,7 @@
   "movieActionRefreshMetadataDescription": "刷新会按当前元数据源重新获取资料，更新自动管理的标题、简介、演员、标签和图片；人工管理或已被接管的字段会保留。",
   "movieActionRefreshMetadataDescriptionManualActors": "刷新会重新获取资料并更新自动管理的标题、简介、标签和图片；演员表已手动管理，本次不会覆盖。",
   "movieActionRefreshMetadataHint": "每次刷新都会重新下载自动管理的封面；远端提供剧照时会一并替换。",
+  "movieActionRefreshMetadataExternalScanHint": "扫描库影片会先扫描同目录同步外挂字幕；若开启「优先读取同目录 NFO 与本地封面」且目录内有有效 .nfo，则仅用本地 NFO 与本地图片刷新（保留人工、翻译或插件接管字段），不再请求在线元数据；否则继续按当前元数据源刷新。",
   "movieActionRefreshMetadataConfirm": "确认刷新",
   "movieActionMovieMetadataRefreshed": "影片元数据已刷新",
   "movieActionRefreshMovieMetadataFailed": "刷新影片元数据失败",
@@ -7604,6 +7605,21 @@
   "movieTranslationMinReleaseYearHint": "留空表示不限年份",
   "movieTranslationMinReleaseYearHelper": "仅批处理翻译该年份及之后发行的影片，留空则不限",
   "movieTranslationMinReleaseYearRange": "发行年份需在 1950 到 2100 之间",
+  "movieTranslationTargetLanguageLabel": "目标语言",
+  "movieTranslationSavedLanguageChanged": "翻译配置已保存，如需重翻已翻译影片请点击「重置翻译状态」",
+  "movieTranslationResetAction": "重置翻译状态",
+  "movieTranslationResetConfirmTitle": "重置翻译状态",
+  "movieTranslationResetConfirmMessage": "将所有由内置翻译托管且含原文的影片重新标为待翻译，以便翻译任务按当前目标语言重新翻译。不会修改手动编辑、NFO 锁定或已补齐的原文简介。",
+  "movieTranslationResetSuccess": "已重置 {count} 部影片的翻译状态",
+  "@movieTranslationResetSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "movieTranslationResetEmpty": "没有需要重置的翻译记录",
+  "movieTranslationResetFailed": "重置翻译状态失败",
   "movieTranslationTestAction": "测试连接",
   "movieTranslationSaveAction": "保存翻译配置",
   "movieTranslationSaved": "翻译配置已保存",
@@ -7793,5 +7809,60 @@
   "webUsageNoticeDownloadClient": "下载客户端",
   "webUsageNoticeContinue": "继续使用网页版",
   "pluginMarketWebDownloadUnsupported": "网页版暂不支持在线下载插件，请使用原生客户端或手动下载 .zip 后上传安装",
-  "widgetMoviePlayerWebPlaybackUnavailable": "浏览器可能不支持当前视频编码，或视频源暂时不可用。建议使用原生客户端播放。"
+  "widgetMoviePlayerWebPlaybackUnavailable": "浏览器可能不支持当前视频编码，或视频源暂时不可用。建议使用原生客户端播放。",
+  "moviePlayerSubtitleSearchOnline": "搜索在线字幕",
+  "moviePlayerSubtitleSearchingOnline": "正在搜索在线字幕…",
+  "moviePlayerSubtitleOnlineEmpty": "未找到在线字幕，点击重试",
+  "moviePlayerSubtitleOnlineFailed": "在线字幕搜索失败，点击重试",
+  "moviePlayerSubtitleOffsetLabel": "字幕偏移",
+  "moviePlayerSubtitleOffsetSynced": "同步 0.0s",
+  "moviePlayerSubtitleOffsetEarlier": "提前 {seconds}s",
+  "@moviePlayerSubtitleOffsetEarlier": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "moviePlayerSubtitleOffsetLater": "延后 {seconds}s",
+  "@moviePlayerSubtitleOffsetLater": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "moviePlayerSubtitleOffsetReset": "归零",
+  "movieActionFindSimilarInMedia": "查找正片相似画面",
+  "moviePlotSimilarEmpty": "未在当前媒体中找到相似画面，请确认缩略图已完成向量索引",
+  "collectionRulesTitle": "合集规则",
+  "collectionRulesDesc": "满足任一条件自动标为合集；修改或移除规则后自动全库重算并还原非人工标记影片。",
+  "collectionRulesDuration": "按片长判定（分钟，留空不启用）",
+  "collectionRulesDurationError": "请输入 1 到 100000 之间的正整数",
+  "collectionRulesPrefixes": "番号前缀",
+  "collectionRulesSuffixes": "番号后缀",
+  "collectionRulesTags": "标签名",
+  "collectionRulesListHint": "每行一项或逗号分隔（忽略大小写，前缀按边界匹配）",
+  "collectionRulesSavedRecalc": "合集规则已保存，后台正在全库重算",
+  "collectionRulesRecalc": "全库重算",
+  "collectionRulesRecalcSubmitted": "全库合集重算任务已提交",
+  "movieActionAddCollectionPrefix": "将前缀 {prefix} 加入合集规则",
+  "@movieActionAddCollectionPrefix": { "placeholders": { "prefix": { "type": "String" } } },
+  "collectionPrefixAlreadyApplied": "前缀 {prefix} 已在合集规则中，暂无可新标记的影片",
+  "@collectionPrefixAlreadyApplied": { "placeholders": { "prefix": { "type": "String" } } },
+  "collectionPrefixPreview": "库内命中 {total} 部，预计新标 {willMark} 部为合集（已有 {already} 部合集，跳过 {skipped} 部人工/插件标记）。加入后立即生效，后续入库也会自动判定。",
+  "@collectionPrefixPreview": { "placeholders": { "total": { "type": "int" }, "willMark": { "type": "int" }, "already": { "type": "int" }, "skipped": { "type": "int" } } },
+  "collectionPrefixConfirm": "加入并应用",
+  "collectionPrefixAdded": "已应用前缀 {prefix}，新标记 {count} 部合集影片",
+  "@collectionPrefixAdded": { "placeholders": { "prefix": { "type": "String" }, "count": { "type": "int" } } },
+  "movieFilterSubtitleStatusTitle": "字幕",
+  "movieFilterSubtitleHasSubtitle": "有字幕",
+  "movieFilterSubtitleNoSubtitle": "无字幕",
+  "movieWidgetDeleteSubtitle": "删除字幕",
+  "movieWidgetDeleteSubtitleConfirmTitle": "确认删除字幕",
+  "movieWidgetDeleteSubtitleConfirmMessage": "将永久删除字幕文件「{fileName}」，删除后不可恢复。",
+  "@movieWidgetDeleteSubtitleConfirmMessage": { "placeholders": { "fileName": { "type": "String" } } },
+  "movieWidgetDeleteSubtitleSuccess": "字幕已删除",
+  "movieWidgetDeleteSubtitleFailed": "删除字幕失败，请稍后重试",
+  "movieWidgetExternalScanSubtitleBadge": "扫描库"
 }

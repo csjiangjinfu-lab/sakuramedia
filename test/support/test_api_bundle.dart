@@ -124,7 +124,18 @@ Future<TestApiBundle> createTestApiBundle([SessionStore? sessionStore]) async {
       'reasoning_effort': 'none',
       'timeout_seconds': 60.0,
       'min_release_year': 2015,
+      'target_language': 'zh-CN',
       'updated_at': null,
+    },
+  );
+  adapter.setFallbackJson(
+    method: 'GET',
+    path: '/movies/collection-rules',
+    body: const <String, dynamic>{
+      'duration_threshold_minutes': 300,
+      'number_prefixes': <String>['CJOB', 'DVAJ', 'OFJE', 'REBD'],
+      'number_suffixes': <String>[],
+      'tag_names': <String>[],
     },
   );
   adapter.setFallbackJson(

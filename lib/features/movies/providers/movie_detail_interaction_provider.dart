@@ -191,6 +191,18 @@ class MovieDetailInteraction extends Notifier<MovieDetailInteractionState> {
         );
       }
     });
+    ref.listen(movieCollectionTypeEventsProvider, (_, next) {
+      final changes = next.value;
+      if (changes == null || !ref.mounted) return;
+      for (final change in changes) {
+        if (change.movieNumber != movieNumber) continue;
+        final nextCollection =
+            change.targetType == MovieCollectionType.collection;
+        if (state.isCollectionOverride != nextCollection) {
+          state = state.copyWith(isCollectionOverride: nextCollection);
+        }
+      }
+    });
     return const MovieDetailInteractionState();
   }
 
@@ -592,6 +604,7 @@ class MovieDetailInteraction extends Notifier<MovieDetailInteractionState> {
         ref
             .read(movieDetailProvider(movieNumber).notifier)
             .applyMovie(movie, resetPreview: true);
+        ref.invalidate(movieSubtitlesProvider(movieNumber));
         ref.invalidate(movieSummaryProvider);
         return MovieDetailActionResult.success(
           _l10n.movieActionMovieMetadataRefreshed,

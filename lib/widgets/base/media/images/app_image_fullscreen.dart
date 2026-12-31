@@ -1,16 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:photo_view/photo_view.dart';
-import 'package:photo_view/photo_view_gallery.dart';
 import 'package:sakuramedia/core/media/app_image_provider.dart';
 import 'package:sakuramedia/core/media/media_url_resolver.dart';
 import 'package:sakuramedia/core/platform/haptic_feedback.dart';
 import 'package:sakuramedia/core/platform/immersive_system_ui.dart';
 import 'package:sakuramedia/core/session/providers/session_store_provider.dart';
 import 'package:sakuramedia/theme.dart';
+import 'package:sakuramedia/widgets/base/media/images/app_image_mask.dart';
 import 'package:sakuramedia/widgets/base/overlays/app_bottom_drawer.dart';
 
 export 'app_pinch_to_fullscreen_image.dart';
@@ -66,11 +65,27 @@ Rect resolveContainRect(Size viewport, double aspectRatio) {
   );
 }
 
+String resolveFullscreenMaskSeed({
+  String? url,
+  ImageProvider<Object>? imageProvider,
+}) {
+  if (url != null && url.trim().isNotEmpty) {
+    return AppImageMask.seedForUrl(url);
+  }
+  return AppImageMask.seedForProvider(imageProvider);
+}
+
 ImageProvider<Object>? resolveFullscreenImageProvider(
   WidgetRef ref, {
   String? url,
   ImageProvider<Object>? imageProvider,
 }) {
+  if (AppImageMask.enabled) {
+    return AppImageMask.imageProviderFor(
+      resolveFullscreenMaskSeed(url: url, imageProvider: imageProvider),
+    );
+  }
+
   if (imageProvider != null) {
     return imageProvider;
   }
@@ -88,6 +103,7 @@ class _FullscreenSession {
     required this.imageProvider,
     required this.aspectRatio,
     required this.pageController,
+    this.maskSeed,
     this.galleryItems = const <AppFullscreenImageItem>[],
     this.galleryIndex = 0,
     this.fullscreenImageKey,
@@ -97,7 +113,8 @@ class _FullscreenSession {
   });
 
   final Rect sourceRect;
-  final ImageProvider<Object> imageProvider;
+  final ImageProvider<Object>? imageProvider;
+  final String? maskSeed;
   final double aspectRatio;
   final PageController pageController;
   final List<AppFullscreenImageItem> galleryItems;
@@ -107,17 +124,20 @@ class _FullscreenSession {
   final void Function(int index, Offset globalPosition)? onImageMenuRequested;
   final ValueChanged<bool>? onVisibilityChanged;
   final Map<int, Offset> activePointers = <int, Offset>{};
+  final TransformationController transformController =
+      TransformationController();
 
   _FullscreenPhase phase = _FullscreenPhase.entering;
   Offset translation = Offset.zero;
+  Offset? doubleTapPosition;
   bool isZoomed = false;
+  bool isMultiTouchActive = false;
 
   int get itemCount => galleryItems.isEmpty ? 1 : galleryItems.length;
 
-  AppFullscreenImageItem itemAt(int index) {
-    return galleryItems.isEmpty
-        ? AppFullscreenImageItem(imageProvider: imageProvider)
-        : galleryItems[index];
+  void dispose() {
+    pageController.dispose();
+    transformController.dispose();
   }
 }
 
@@ -141,7 +161,8 @@ class AppImageFullscreenHost extends ConsumerStatefulWidget {
   static bool startSession(
     BuildContext context, {
     required Rect sourceRect,
-    required ImageProvider<Object> imageProvider,
+    ImageProvider<Object>? imageProvider,
+    String? maskSeed,
     required double aspectRatio,
     List<AppFullscreenImageItem> galleryItems =
         const <AppFullscreenImageItem>[],
@@ -153,7 +174,12 @@ class AppImageFullscreenHost extends ConsumerStatefulWidget {
   }) {
     final host = context
         .findAncestorStateOfType<_AppImageFullscreenHostState>();
-    if (host == null || host._session != null || aspectRatio <= 0) {
+    final hasMaskFallback =
+        AppImageMask.enabled && maskSeed != null && maskSeed.isNotEmpty;
+    if (host == null ||
+        host._session != null ||
+        aspectRatio <= 0 ||
+        (imageProvider == null && !hasMaskFallback)) {
       return false;
     }
 
@@ -163,6 +189,7 @@ class AppImageFullscreenHost extends ConsumerStatefulWidget {
       _FullscreenSession(
         sourceRect: sourceRect,
         imageProvider: imageProvider,
+        maskSeed: maskSeed,
         aspectRatio: aspectRatio,
         pageController: PageController(initialPage: resolvedIndex),
         galleryItems: galleryItems,
@@ -224,9 +251,7 @@ class _AppImageFullscreenHostState extends ConsumerState<AppImageFullscreenHost>
   Offset _resetFrom = Offset.zero;
   int? _gesturePointer;
   Offset? _gestureStart;
-  bool _tapDismissCancelled = false;
   bool _swipeDismissActive = false;
-  Timer? _imageMenuLongPressTimer;
   bool _isSystemUiHidden = false;
 
   bool get isVisible => _session != null;
@@ -235,6 +260,7 @@ class _AppImageFullscreenHostState extends ConsumerState<AppImageFullscreenHost>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     _transitionController =
         AnimationController(vsync: this, duration: _transitionDuration)
           ..addStatusListener((status) {
@@ -270,20 +296,34 @@ class _AppImageFullscreenHostState extends ConsumerState<AppImageFullscreenHost>
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
     _stopResetAnimation();
-    _cancelImageMenuLongPress();
     final drawerCompleter = _bottomDrawerSession?.completer;
     _bottomDrawerSession = null;
     if (drawerCompleter != null && !drawerCompleter.isCompleted) {
       drawerCompleter.complete(null);
     }
-    _session?.pageController.dispose();
+    _session?.dispose();
     unawaited(_setSystemUiHidden(false));
     _bottomDrawerController.dispose();
     _resetController.dispose();
     _transitionController.dispose();
     super.dispose();
+  }
+
+  bool _handleKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        _session == null) {
+      return false;
+    }
+    if (_bottomDrawerSession != null) {
+      _closeBottomDrawer();
+    } else {
+      dismiss();
+    }
+    return true;
   }
 
   @override
@@ -305,6 +345,7 @@ class _AppImageFullscreenHostState extends ConsumerState<AppImageFullscreenHost>
     _stopResetAnimation();
     _clearPointerGesture();
     _session = session;
+    session.transformController.addListener(() => _syncZoomState(session));
     session.onVisibilityChanged?.call(true);
     _transitionController.value = 0;
     _transitionController.forward();
@@ -345,7 +386,7 @@ class _AppImageFullscreenHostState extends ConsumerState<AppImageFullscreenHost>
     _completeBottomDrawer();
     final session = _session;
     _session = null;
-    session?.pageController.dispose();
+    session?.dispose();
     unawaited(_setSystemUiHidden(false));
     if (mounted) {
       setState(() {});

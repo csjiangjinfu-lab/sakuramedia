@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +9,7 @@ import 'package:sakuramedia/core/media/media_url_resolver.dart';
 import 'package:sakuramedia/core/media/playback_interleave.dart';
 import 'package:sakuramedia/core/media/playback_user_agent.dart';
 import 'package:sakuramedia/core/media/providers/player_subtitle_preference_provider.dart';
+import 'package:sakuramedia/core/media/subtitle_text_decoder.dart';
 import 'package:sakuramedia/features/activity/providers/server_capabilities_provider.dart';
 import 'package:sakuramedia/features/movies/data/movie_subtitle_dto.dart';
 import 'package:sakuramedia/features/player/providers/movie_player_provider.dart';
@@ -148,6 +148,9 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
           _playerState?.subtitleState ?? MoviePlayerSubtitleState.empty,
       setSubtitleTrack: _player.setSubtitleTrack,
       loadSubtitleText: _loadSubtitleText,
+      setSubtitleDelay: (offsetSeconds) =>
+          _setNativeProperty('sub-delay', offsetSeconds.toStringAsFixed(2)),
+      onSearchOnlineSubtitles: _resolveOnlineSubtitleSearchHandler(),
       onError: () {
         if (mounted) {
           showToast(
@@ -194,6 +197,8 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
   void didUpdateWidget(covariant MoviePlayerSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.playerScope != widget.playerScope) {
+      _subtitles.onSearchOnlineSubtitles =
+          _resolveOnlineSubtitleSearchHandler();
       _subtitles.updateState(
         _playerState?.subtitleState ?? MoviePlayerSubtitleState.empty,
         isSurfaceReady: _isSurfaceReady.value,
@@ -212,7 +217,7 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
       _hasPlaybackError = false;
       _retryInFlight = false;
       _quickRetryAttempted = false;
-      _openMedia();
+      _openMedia(resetSubtitleOffset: true);
     }
     if (oldWidget.useTouchOptimizedControls !=
         widget.useTouchOptimizedControls) {
@@ -298,6 +303,7 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
   Future<void> _openMedia({
     Duration? retryPosition,
     bool preserveInterleaveSignal = false,
+    bool resetSubtitleOffset = false,
   }) async {
     final requestId = ++_openRequestId;
     _subtitles.resetApplied();
@@ -327,7 +333,10 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
     final autoplayCompleter = kIsWeb ? Completer<void>() : null;
     _webAutoplayBlockedCompleter = autoplayCompleter;
     await _interleave.configureAudioTrackBeforeOpen(_player);
-    await _configureSeekFramedrop();
+    await _setNativeProperty('hr-seek-framedrop', 'yes');
+    if (resetSubtitleOffset) {
+      await _subtitles.resetForNewMedia();
+    }
     if (!mounted || requestId != _openRequestId) return;
     try {
       await openMoviePlayerSurface(
@@ -402,13 +411,15 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
     }
   }
 
-  Future<void> _configureSeekFramedrop() async {
+  Future<bool> _setNativeProperty(String name, String value) async {
     final platformPlayer = _player.platform;
-    if (platformPlayer == null) return;
+    if (platformPlayer == null) return false;
     try {
-      await (platformPlayer as dynamic).setProperty('hr-seek-framedrop', 'yes');
+      await (platformPlayer as dynamic).setProperty(name, value);
+      return true;
     } catch (_) {
       // 非 mpv 后端不支持该属性时忽略。
+      return false;
     }
   }
 
@@ -523,11 +534,16 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
     );
   }
 
+  VoidCallback? _resolveOnlineSubtitleSearchHandler() =>
+      kIsWeb || widget.playerScope == null
+      ? null
+      : () => _playerNotifier?.searchOnlineSubtitles();
+
   Future<String> _loadSubtitleText(MoviePlayerSubtitleOption option) async {
     final bytes = await ref
         .read(apiClientProvider)
-        .getBytes(option.resolvedUrl);
-    return utf8.decode(bytes);
+        .getBytes(option.resolvedUrl, requiresAuth: !option.isOnline);
+    return decodeSubtitleBytes(bytes);
   }
 
   void _setDrawers({
@@ -593,6 +609,10 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
       context: context,
       ref: ref,
       resolveThumbnail: _resolveCurrentThumbnail,
+      onMomentSaved: (thumbnail) => _playerNotifier?.setThumbnailMarked(
+        thumbnail.thumbnailId,
+        marked: true,
+      ),
       thumbnailGenerationState:
           _playerState?.selectedMedia?.thumbnailGenerationState ??
           MediaThumbnailGenerationState.unknown,
@@ -717,9 +737,7 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
       currentRate: _playbackRate.currentRate,
       hasExplicitSelection: _playbackRate.hasExplicitSelection,
       onRateSelected: _playbackRate.select,
-      subtitleStateListenable: _subtitles.stateListenable,
-      isApplyingListenable: _subtitles.isApplyingListenable,
-      onSubtitleSelected: _subtitles.select,
+      subtitleCoordinator: _subtitles,
       quickActions: quickActionControls.desktopButtons,
     );
     final reserveTopRightToggle = widget.mediaInfo != null;
@@ -803,9 +821,8 @@ class _MoviePlayerSurfaceState extends ConsumerState<MoviePlayerSurface> {
                 buildMoviePlayerMobileDrawerOverlay(
                   context: context,
                   activeDrawer: _activeDrawer,
-                  subtitleState: _subtitles.currentState,
                   currentRate: _playbackRate.currentRate,
-                  isApplyingSubtitleListenable: _subtitles.isApplyingListenable,
+                  subtitleCoordinator: _subtitles,
                   onDismiss: () => _setDrawers(
                     activeDrawer: null,
                     infoSideOpen: _isInfoSideOpen,

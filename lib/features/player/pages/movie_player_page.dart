@@ -153,7 +153,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage> {
             ),
       right: playerState.selectedMedia == null
           ? const SizedBox.expand()
-          : _buildThumbnailPanel(),
+          : _buildThumbnailPanel(playerState),
     );
     return primaryResolvedUrl == null
         ? wrapWithMoviePlayerBackButton(
@@ -206,11 +206,10 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage> {
     );
   }
 
-  Widget _buildThumbnailPanel() {
+  Widget _buildThumbnailPanel(MoviePlayerState state) {
     return ValueListenableBuilder<int?>(
       valueListenable: _controller.activeThumbnailIndexListenable,
       builder: (context, activeIndex, _) {
-        final state = _playerState;
         return ThumbnailClipSelectionSection(
           showUsageHint: true,
           state: ThumbnailSectionState(
@@ -219,6 +218,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage> {
             errorMessage: state.thumbnailErrorMessage,
             columns: state.thumbnailColumns,
             activeIndex: activeIndex,
+            markedThumbnailIds: state.markedThumbnailIds,
             isScrollLocked: state.isThumbnailScrollLocked,
             usesAutoColumns: state.usesAutoThumbnailColumns,
             thumbnailGenerationState:
@@ -309,6 +309,8 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage> {
         positionSeconds: _controller.currentPlaybackSeconds,
         mobile: widget.mobile,
       ),
+      onMarkChanged: (marked) =>
+          _controller.setThumbnailMarked(thumbnail.thumbnailId, marked: marked),
       onPlay: () async {
         _controller.handleThumbnailTap(index);
         _surfaceController.seekTo(Duration(seconds: thumbnail.offsetSeconds));

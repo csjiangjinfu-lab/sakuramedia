@@ -3956,6 +3956,7 @@
   "movieActionRefreshMetadataDescription": "Refreshing fetches the movie again from the current metadata source and updates automatically managed fields, cast, tags, and images. Manually managed or claimed fields are preserved.",
   "movieActionRefreshMetadataDescriptionManualActors": "Refreshing fetches the movie again and updates automatically managed fields, tags, and images. The cast list is managed manually and will not be overwritten.",
   "movieActionRefreshMetadataHint": "Each refresh downloads the automatically managed cover again; plot images are replaced when the remote source provides them.",
+  "movieActionRefreshMetadataExternalScanHint": "For scan-library movies, matching subtitles in the same folder are synced first. If \"Prefer sidecar NFO and local artwork\" is enabled and a valid .nfo exists, only local NFO and local artwork are refreshed (preserving manually, translation, or plugin-managed fields) without querying online sources; otherwise online metadata sources are used.",
   "movieActionRefreshMetadataConfirm": "Refresh",
   "movieActionMovieMetadataRefreshed": "Movie metadata refreshed",
   "movieActionRefreshMovieMetadataFailed": "Failed to refresh movie metadata",
@@ -7451,6 +7452,21 @@
   "movieTranslationMinReleaseYearHint": "Leave empty for no limit",
   "movieTranslationMinReleaseYearHelper": "Only batch-translate movies released in or after this year; leave blank for all",
   "movieTranslationMinReleaseYearRange": "Release year must be between 1950 and 2100",
+  "movieTranslationTargetLanguageLabel": "Target language",
+  "movieTranslationSavedLanguageChanged": "Translation settings saved. Click \"Reset translation status\" to re-translate existing movies.",
+  "movieTranslationResetAction": "Reset translation status",
+  "movieTranslationResetConfirmTitle": "Reset translation status",
+  "movieTranslationResetConfirmMessage": "Mark all built-in translated movies with source text as pending so the translation task re-translates them in the current target language. Manual edits, NFO locks, and backfilled summaries will not be affected.",
+  "movieTranslationResetSuccess": "Reset translation status for {count} movies",
+  "@movieTranslationResetSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "movieTranslationResetEmpty": "No translation records needed resetting",
+  "movieTranslationResetFailed": "Failed to reset translation status",
   "movieTranslationTestAction": "Test connection",
   "movieTranslationSaveAction": "Save translation settings",
   "movieTranslationSaved": "Translation settings saved",
@@ -7640,5 +7656,60 @@
   "webUsageNoticeDownloadClient": "Download Client",
   "webUsageNoticeContinue": "Continue on Web",
   "pluginMarketWebDownloadUnsupported": "Direct plugin downloads are not supported on Web. Use a native client or upload the .zip package manually.",
-  "widgetMoviePlayerWebPlaybackUnavailable": "Your browser may not support this video codec, or the stream is temporarily unavailable. Try playing it in a native client."
+  "widgetMoviePlayerWebPlaybackUnavailable": "Your browser may not support this video codec, or the stream is temporarily unavailable. Try playing it in a native client.",
+  "moviePlayerSubtitleSearchOnline": "Search online subtitles",
+  "moviePlayerSubtitleSearchingOnline": "Searching online subtitles…",
+  "moviePlayerSubtitleOnlineEmpty": "No online subtitles found (tap to retry)",
+  "moviePlayerSubtitleOnlineFailed": "Online subtitle search failed (tap to retry)",
+  "moviePlayerSubtitleOffsetLabel": "Subtitle offset",
+  "moviePlayerSubtitleOffsetSynced": "Synced 0.0s",
+  "moviePlayerSubtitleOffsetEarlier": "{seconds}s earlier",
+  "@moviePlayerSubtitleOffsetEarlier": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "moviePlayerSubtitleOffsetLater": "{seconds}s later",
+  "@moviePlayerSubtitleOffsetLater": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "moviePlayerSubtitleOffsetReset": "Zero",
+  "movieActionFindSimilarInMedia": "Find similar scenes in video",
+  "moviePlotSimilarEmpty": "No similar scenes found in this media. Make sure its thumbnails are indexed.",
+  "collectionRulesTitle": "Collection rules",
+  "collectionRulesDesc": "Movies matching any rule are marked as collections. Saving edits recalculates the library and restores unmatched rule-marked movies without overriding manual marks.",
+  "collectionRulesDuration": "Duration threshold in minutes (blank to disable)",
+  "collectionRulesDurationError": "Enter an integer between 1 and 100000",
+  "collectionRulesPrefixes": "Number prefixes",
+  "collectionRulesSuffixes": "Number suffixes",
+  "collectionRulesTags": "Tag names",
+  "collectionRulesListHint": "One per line or comma-separated (case-insensitive; boundary-matched prefixes)",
+  "collectionRulesSavedRecalc": "Saved; recalculating library in background",
+  "collectionRulesRecalc": "Recalculate",
+  "collectionRulesRecalcSubmitted": "Collection recalculation submitted",
+  "movieActionAddCollectionPrefix": "Add prefix {prefix} to collection rules",
+  "@movieActionAddCollectionPrefix": { "placeholders": { "prefix": { "type": "String" } } },
+  "collectionPrefixAlreadyApplied": "Prefix {prefix} is already in collection rules with no new movies to mark",
+  "@collectionPrefixAlreadyApplied": { "placeholders": { "prefix": { "type": "String" } } },
+  "collectionPrefixPreview": "{total} matched, {willMark} to mark ({already} already collections, {skipped} skipped). Applies immediately and to future imports.",
+  "@collectionPrefixPreview": { "placeholders": { "total": { "type": "int" }, "willMark": { "type": "int" }, "already": { "type": "int" }, "skipped": { "type": "int" } } },
+  "collectionPrefixConfirm": "Add & apply",
+  "collectionPrefixAdded": "Applied prefix {prefix}; marked {count} new collection movies",
+  "@collectionPrefixAdded": { "placeholders": { "prefix": { "type": "String" }, "count": { "type": "int" } } },
+  "movieFilterSubtitleStatusTitle": "Subtitles",
+  "movieFilterSubtitleHasSubtitle": "Has subtitles",
+  "movieFilterSubtitleNoSubtitle": "No subtitles",
+  "movieWidgetDeleteSubtitle": "Delete subtitle",
+  "movieWidgetDeleteSubtitleConfirmTitle": "Delete subtitle?",
+  "movieWidgetDeleteSubtitleConfirmMessage": "This permanently deletes \"{fileName}\" and cannot be undone.",
+  "@movieWidgetDeleteSubtitleConfirmMessage": { "placeholders": { "fileName": { "type": "String" } } },
+  "movieWidgetDeleteSubtitleSuccess": "Subtitle deleted",
+  "movieWidgetDeleteSubtitleFailed": "Failed to delete subtitle, please try again",
+  "movieWidgetExternalScanSubtitleBadge": "Scan library"
 }
